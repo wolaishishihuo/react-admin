@@ -15,10 +15,10 @@ const FLAT_MENU: RouteObjectType[] = [
   },
   {
     path: '/system/accountManage',
-    element: '/system/accountManage/index',
+    element: '/home/index',
     meta: { title: '账号管理', icon: 'ri:apps-2-line', isAffix: false, isHide: false, isFull: false }
   },
-  { path: '/system/roleManage', element: '/system/roleManage/index', meta: { title: '角色管理' } }
+  { path: '/system/roleManage', element: '/home/index', meta: { title: '角色管理' } }
 ];
 
 describe('LayoutTabs', () => {

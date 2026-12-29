@@ -5,7 +5,7 @@ import { getLandingPath, resolveMenuPage } from '@/routers/helper/menuRoutes';
 import { getShowMenuList } from '@/utils';
 
 const home = { path: HOME_URL, element: '/home/index' };
-const roles = { path: '/system/roleManage', element: '/system/roleManage/index' };
+const roles = { path: '/roles', element: home.element };
 const detail = { path: '/roles/:id', element: roles.element, meta: { isHide: true } };
 
 describe('login destination', () => {

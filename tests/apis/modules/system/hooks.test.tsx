@@ -52,7 +52,7 @@ describe('system queries and mutations', () => {
       { wrapper: createWrapper() }
     );
     await waitFor(() => expect(result.current.parents.isSuccess).toBe(true));
-    expect(result.current.parents.data?.map(item => item.id)).toEqual(['home', 'template']);
+    expect(result.current.parents.data).toEqual(result.current.all.data?.filter(item => item.id !== 'system'));
     expect(result.current.all.data?.find(item => item.id === 'system')?.children?.[0].id).toBe('accountManage');
   });
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import authMenuList from '@/assets/json/authMenuList.json';
 import { getFlatMenuList } from '@/utils';
 
 let mock: typeof import('@/apis/modules/system/mock');
@@ -91,7 +92,7 @@ describe('system mock store', () => {
 
   describe('menus', () => {
     it('builds the tree from authMenuList keys', () => {
-      expect(mock.getMenuTree().map(item => item.id)).toEqual(['home', 'system', 'template']);
+      expect(mock.getMenuTree().map(item => item.id)).toEqual(authMenuList.data.map(item => item.meta.key));
       const system = mock.getMenuTree().find(item => item.id === 'system');
       expect(system?.children?.find(item => item.id === 'accountManage')?.title).toBe('账号管理');
       expect(system?.type).toBe('directory');

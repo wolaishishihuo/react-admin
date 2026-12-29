@@ -38,7 +38,9 @@ describe('system mock api', () => {
 
   it('applies the menu status filter including a string zero, then resets it', async () => {
     expect((await fetchGetMenuList({ status: '0' })).list).toEqual([]);
-    expect((await fetchGetMenuList({ status: '' })).total).toBe(3);
+    const reset = await fetchGetMenuList({ status: '' });
+    expect(reset.list.map(item => item.id)).toContain('system');
+    expect(reset).toEqual(await fetchGetMenuList({}));
   });
 
   it('checks the selected account still exists before reporting a password reset', async () => {

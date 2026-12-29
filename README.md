@@ -29,8 +29,13 @@ React Admin 一款基于 React 19、React-Router v7、TanStack Query v5、Zustan
 
 ### 派生业务项目清理演示页 🧹
 
-模板内示例页面与核心框架完全解耦，新建业务项目时可按需直接删除：
+保留首页时，可按下表独立移除任一模块，或同时移除两者。使用本地菜单时，在 `src/assets/json/authMenuList.json` 的 `data` 数组中删除对应的顶级菜单及其子项，保留 `home`。
 
-1. **删除演示页 `src/views/template/`**：删除该目录后，同步从 `src/assets/json/authMenuList.json` 移除 `template` 菜单（若仍使用 `system` mock 单测，同步更新对应菜单树断言）。
-2. **删除示例管理模块 `src/views/system/`**：连同 `src/apis/modules/system/`、`tests/apis/modules/system/` 一起删除即可，无其他页面依赖。
-3. **接入真实后端菜单与权限**：替换 `src/apis/modules/login/api.ts`（`fetchGetAuthMenuList`）与 `src/apis/modules/user/api.ts`（`fetchGetCurrentUser`）即可，路由与权限会自动同步；若更改首页路径，同步更新 `src/config/index.ts` 的 `HOME_URL`。
+| 模块     | 删除的目录                                                                                           | 菜单 `meta.key` |
+| -------- | ---------------------------------------------------------------------------------------------------- | --------------- |
+| 组件示例 | `src/views/template/`                                                                                | `template`      |
+| 系统管理 | `src/views/system/`、`src/apis/modules/system/`、`tests/views/system/`、`tests/apis/modules/system/` | `system`        |
+
+清理后执行 `pnpm test:run` 和 `pnpm build:pro`，验证保留的测试、类型检查和生产构建。
+
+接入后端时，替换 `src/apis/modules/login/api.ts` 的 `fetchGetAuthMenuList` 和 `src/apis/modules/user/api.ts` 的 `fetchGetCurrentUser`。若更改首页路径，同步更新 `src/config/index.ts` 的 `HOME_URL`。

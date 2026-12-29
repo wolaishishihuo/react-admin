@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import http from '@/apis/http';
+import * as loginApi from '@/apis/modules/login';
 import { HOME_URL, LOGIN_URL } from '@/config';
 import RouterGuard from '@/routers/helper/RouterGuard';
 import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
@@ -18,6 +19,10 @@ const originalAdapter = http.service.defaults.adapter;
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() }));
+  vi.spyOn(loginApi, 'fetchGetAuthMenuList').mockResolvedValue([
+    { path: HOME_URL, element: '/home/index' },
+    { path: '/reports', element: '/home/index' }
+  ]);
   useUserStore.setState({ token: '', refreshToken: '' });
   useAuthStore.getState().setAuthMenuList([]);
   useTabsStore.setState({ tabsList: [{ path: '/previous', title: '之前的页面', icon: '', closable: true }] });
@@ -47,7 +52,7 @@ function submitLogin(response: unknown, from?: string) {
           </RouterGuard>
         )
       },
-      { path: '/system/accountManage', element: <div>账号管理</div> },
+      { path: '/reports', element: <div>报表</div> },
       { path: HOME_URL, element: <div>首页</div> }
     ],
     { initialEntries: [{ pathname: LOGIN_URL, state: { from } }] }
@@ -61,9 +66,9 @@ function submitLogin(response: unknown, from?: string) {
 
 describe('LoginForm', () => {
   it('replaces login with the original authorized page after permissions load', async () => {
-    const router = submitLogin({ code: 200, data: { accessToken: 'token' } }, '/system/accountManage?id=42#profile');
-    expect(await screen.findByText('账号管理')).toBeInTheDocument();
-    expect(router.state.location).toMatchObject({ pathname: '/system/accountManage', search: '?id=42', hash: '#profile' });
+    const router = submitLogin({ code: 200, data: { accessToken: 'token' } }, '/reports?id=42#profile');
+    expect(await screen.findByText('报表')).toBeInTheDocument();
+    expect(router.state.location).toMatchObject({ pathname: '/reports', search: '?id=42', hash: '#profile' });
     expect(router.state.historyAction).toBe('REPLACE');
     router.dispose();
   });
