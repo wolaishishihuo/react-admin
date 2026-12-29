@@ -100,6 +100,7 @@ export interface ReqRoleList extends ReqPage {
 
 export interface ReqMenuList extends ReqPage {
   title?: string;
+  status?: number | string;
 }
 
 export type ReqCreateAccount = Omit<AccountItem, 'id' | 'createTime'> & { password: string };

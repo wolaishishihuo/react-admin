@@ -22,6 +22,7 @@ import {
   getAccounts,
   getMenuTree,
   getRoles,
+  matchStatus,
   updateAccount,
   updateMenu,
   updateRole
@@ -41,10 +42,6 @@ function paginate<T>(list: T[], current: number, pageSize: number): ResPage<T> {
     pageSize,
     total: list.length
   };
-}
-
-function matchStatus(value: number, status?: number | string) {
-  return status === undefined || status === '' ? true : value === Number(status);
 }
 
 export async function fetchGetAccountList(params: ReqAccountList) {
@@ -114,7 +111,7 @@ export async function fetchDeleteRole(id: string) {
 
 export async function fetchGetMenuList(params: ReqMenuList) {
   await delay();
-  const list = filterMenuTree(getMenuTree(), params.title);
+  const list = filterMenuTree(getMenuTree(), params);
   return paginate(list, 1, list.length || 1);
 }
 

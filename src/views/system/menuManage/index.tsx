@@ -1,7 +1,7 @@
 import type { ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { Button } from 'antd';
-import { useRef, useState } from 'react';
+import { type Key, useRef, useState } from 'react';
 
 import { MenuItem, ReqCreateMenu, ReqMenuList } from '@/apis/interface';
 import { fetchGetMenuList, useMenuMutations } from '@/apis/modules/system';
@@ -27,12 +27,29 @@ const defaultFormValues: Partial<MenuItem> = {
   parentId: ''
 };
 
+function getParentIds(rows: MenuItem[]): string[] {
+  return rows.flatMap(row => (row.children?.length ? [row.id, ...getParentIds(row.children)] : []));
+}
+
 const MenuManage = () => {
   const actionRef = useRef<ActionType>(undefined);
   const [open, setOpen] = useState(false);
   const [initialValues, setInitialValues] = useState<Partial<MenuItem>>(defaultFormValues);
+  const [expandedRowKeys, setExpandedRowKeys] = useState<readonly Key[]>([]);
+  const expandOnLoad = useRef(true);
   const { hasPerm } = useAuthButton();
   const { saveMenu, deleteMenu } = useMenuMutations();
+
+  function resetExpansion() {
+    // 重复重置时 ProTable 可能不发请求，保留当前展开状态直到新数据到达。
+    expandOnLoad.current = true;
+  }
+
+  function handleLoad(rows: MenuItem[]) {
+    if (!expandOnLoad.current) return;
+    expandOnLoad.current = false;
+    setExpandedRowKeys(getParentIds(rows));
+  }
 
   function openModal(record?: Partial<MenuItem>) {
     setInitialValues({ ...defaultFormValues, ...record });
@@ -43,6 +60,9 @@ const MenuManage = () => {
     const { id } = initialValues;
     if (!hasPerm(id ? MENU_PERMS.UPDATE : MENU_PERMS.CREATE)) return;
     await saveMenu({ ...values, id });
+    if (values.parentId) {
+      setExpandedRowKeys(keys => (keys.includes(values.parentId) ? keys : [...keys, values.parentId]));
+    }
     setOpen(false);
     message.success(id ? '编辑菜单成功' : '新增菜单成功');
     actionRef.current?.reload();
@@ -52,9 +72,7 @@ const MenuManage = () => {
     if (!hasPerm(MENU_PERMS.DELETE)) return;
     modal.confirm({
       title: '温馨提示',
-      content: record.children?.length
-        ? `删除「${record.title}」将同时删除其子菜单，是否继续？`
-        : `确认删除菜单「${record.title}」？`,
+      content: `确认删除「${record.title}」？如有子菜单，将一并删除。`,
       okText: '确认',
       cancelText: '取消',
       onOk: async () => {
@@ -96,7 +114,10 @@ const MenuManage = () => {
         scroll={{ x: 1400, y: '100%' }}
         search={{ labelWidth: 'auto' }}
         form={{ name: 'menu-manage-search' }}
-        expandable={{ defaultExpandAllRows: true }}
+        expandable={{ expandedRowKeys, onExpandedRowsChange: setExpandedRowKeys }}
+        onSubmit={resetExpansion}
+        onReset={resetExpansion}
+        onLoad={handleLoad}
         request={requestMenus}
         toolBarRender={() => [
           <AuthButton key='add' authority={MENU_PERMS.CREATE}>

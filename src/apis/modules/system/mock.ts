@@ -1,4 +1,4 @@
-import { AccountItem, MenuItem, ReqCreateAccount, ReqCreateMenu, ReqCreateRole, RoleItem } from '@/apis/interface';
+import { AccountItem, MenuItem, ReqCreateAccount, ReqCreateMenu, ReqCreateRole, ReqMenuList, RoleItem } from '@/apis/interface';
 import authMenuList from '@/assets/json/authMenuList.json';
 import { RouteObjectType } from '@/routers/interface';
 
@@ -157,18 +157,27 @@ export function getMenuTree() {
   return menuList;
 }
 
-export function filterMenuTree(tree: MenuItem[], keyword?: string): MenuItem[] {
-  if (!keyword) return tree;
-  const loop = (nodes: MenuItem[]): MenuItem[] => {
-    const result: MenuItem[] = [];
-    nodes.forEach(node => {
-      const children = node.children ? loop(node.children) : [];
-      if (node.title.includes(keyword)) result.push({ ...node });
-      else if (children.length) result.push({ ...node, children });
-    });
-    return result;
-  };
-  return loop(tree);
+export function matchStatus(value: number, status?: number | string) {
+  return status === undefined || status === '' ? true : value === Number(status);
+}
+
+export function filterMenuTree(tree: MenuItem[], params: ReqMenuList = {}): MenuItem[] {
+  const { title, status } = params;
+  const filterStatus = status !== undefined && status !== '';
+  if (!title && !filterStatus) return tree;
+
+  const result: MenuItem[] = [];
+  for (const item of tree) {
+    const matches = (!title || item.title.includes(title)) && matchStatus(item.status, status);
+    // 仅按名称查找时沿用目录命中后展示整棵子树的行为。
+    if (matches && !filterStatus) {
+      result.push(item);
+      continue;
+    }
+    const children = item.children && filterMenuTree(item.children, params);
+    if (matches || children?.length) result.push({ ...item, children: children?.length ? children : undefined });
+  }
+  return result;
 }
 
 function getTargetList(parentId: string, current?: MenuItem): MenuItem[] {

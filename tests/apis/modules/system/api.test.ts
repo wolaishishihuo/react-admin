@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fetchGetAccountList, fetchGetRoleList, fetchResetAccountPassword } from '@/apis/modules/system';
+import { fetchGetAccountList, fetchGetMenuList, fetchGetRoleList, fetchResetAccountPassword } from '@/apis/modules/system';
 import { formatDataForProTable } from '@/utils';
 
 describe('system mock api', () => {
@@ -34,6 +34,11 @@ describe('system mock api', () => {
     const roles = await fetchGetRoleList({ roleName: '普通', roleCode: 'user', status: '1' });
     expect(roles.list.map(item => item.roleCode)).toEqual(['user']);
     expect((await fetchGetRoleList({ roleCode: 'user', status: 0 })).total).toBe(0);
+  });
+
+  it('applies the menu status filter including a string zero, then resets it', async () => {
+    expect((await fetchGetMenuList({ status: '0' })).list).toEqual([]);
+    expect((await fetchGetMenuList({ status: '' })).total).toBe(3);
   });
 
   it('checks the selected account still exists before reporting a password reset', async () => {

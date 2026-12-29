@@ -162,9 +162,24 @@ describe('system mock store', () => {
     });
 
     it('filters by title and keeps unmatched parents that have hits', () => {
-      const filtered = mock.filterMenuTree(mock.getMenuTree(), '账号');
+      const filtered = mock.filterMenuTree(mock.getMenuTree(), { title: '账号' });
       expect(filtered.map(item => item.id)).toEqual(['system']);
       expect(filtered[0].children?.map(item => item.id)).toEqual(['accountManage']);
+    });
+
+    it('matches title and status on the same node without losing ancestors or changing the source', () => {
+      const system = mock.getMenuTree().find(item => item.id === 'system')!;
+      const account = system.children![0];
+      mock.updateMenu({ ...account, status: 0 });
+      const matches = mock.filterMenuTree(mock.getMenuTree(), { status: '0', title: '账号' });
+      expect(matches.map(item => item.id)).toEqual(['system']);
+      expect(matches[0].children?.map(item => item.id)).toEqual(['accountManage']);
+      expect(mock.filterMenuTree(mock.getMenuTree(), { status: 0, title: '角色' })).toEqual([]);
+      expect(mock.filterMenuTree(mock.getMenuTree(), { status: 1 })[1].children?.map(item => item.id)).toEqual([
+        'roleManage',
+        'menuManage'
+      ]);
+      expect(system.children).toHaveLength(3);
     });
 
     it('returns the original tree when the keyword is empty', () => {
