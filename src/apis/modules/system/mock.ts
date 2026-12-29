@@ -203,17 +203,21 @@ function getTargetList(parentId: string, current?: MenuItem): MenuItem[] {
   return parent.children;
 }
 
-function removeMenuFromTree(list: MenuItem[], id: string): boolean {
+function removeMenuFromTree(list: MenuItem[], id: string): MenuItem | undefined {
   const index = list.findIndex(item => item.id === id);
-  if (index !== -1) {
-    list.splice(index, 1);
-    return true;
+  if (index !== -1) return list.splice(index, 1)[0];
+  for (const item of list) {
+    const removed = item.children && removeMenuFromTree(item.children, id);
+    if (removed) return removed;
   }
-  return list.some(item => item.children && removeMenuFromTree(item.children, id));
 }
 
 export function createMenu(record: ReqCreateMenu) {
-  const menu: MenuItem = { ...record, parentId: record.parentId || '', id: record.id || `menu_${Date.now()}` };
+  const ids = new Set(getMenuIds());
+  let id = record.id;
+  if (id && ids.has(id)) throw new RangeError('菜单 ID 已存在');
+  while (!id || ids.has(id)) id = `menu_${nextId++}`;
+  const menu: MenuItem = { ...record, parentId: record.parentId || '', id };
   getTargetList(menu.parentId).push(menu);
   return menu;
 }
@@ -232,7 +236,23 @@ export function updateMenu(record: MenuItem) {
 }
 
 export function deleteMenu(id: string) {
-  return removeMenuFromTree(menuList, id);
+  const menu = removeMenuFromTree(menuList, id);
+  if (!menu) return false;
+  const deleted = new Set(getMenuIds([menu]));
+  roleList = roleList.map(role => {
+    const grants = new Set(role.menuIds.filter(key => !deleted.has(key)));
+    if (grants.size === role.menuIds.length) return role;
+    // 角色也保存半选目录。仅在最后一个已授权子项被移除时清理上级。
+    let parentId = menu.parentId;
+    while (parentId && grants.has(parentId)) {
+      const parent = findMenu(parentId);
+      if (!parent || parent.children?.some(child => grants.has(child.id))) break;
+      grants.delete(parentId);
+      parentId = parent.parentId;
+    }
+    return { ...role, menuIds: [...grants] };
+  });
+  return true;
 }
 
 export function getRoles() {

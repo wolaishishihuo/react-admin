@@ -74,6 +74,15 @@ describe('system mock store', () => {
   });
 
   describe('roles', () => {
+    it('keeps sibling grants but drops a half-checked directory when its last granted child is removed', () => {
+      const grants = () => mock.getRoles().find(item => item.roleCode === 'user')!.menuIds;
+      mock.deleteMenu('accountManage');
+      expect(grants()).toEqual(['home', 'system', 'roleManage']);
+      mock.deleteMenu('roleManage');
+      expect(grants()).toEqual(['home']);
+      expect(mock.getRoles().find(item => item.roleCode === 'admin')!.menuIds).toContain('menuManage');
+    });
+
     it('keeps rapid creations independent and refuses to save a deleted role', () => {
       vi.spyOn(Date, 'now').mockReturnValue(100);
       const fields = { roleName: '新角色', menuIds: ['home'], status: 1 as const, remark: '' };
@@ -138,9 +147,32 @@ describe('system mock store', () => {
       expect(mock.getRoles().find(item => item.id === guest.id)).toMatchObject({ roleCode: 'guest', roleName: '访客组' });
       expect(mock.createRole({ ...guest, roleCode: ' ops ' }).roleCode).toBe('ops');
     });
+
+    it('removes only the deleted menu subtree from grants, including across later status updates', () => {
+      const user = mock.getRoles().find(item => item.roleCode === 'user')!;
+      const guest = mock.getRoles().find(item => item.roleCode === 'guest')!;
+      mock.deleteMenu('system');
+      expect(mock.getRoles().find(item => item.id === user.id)?.menuIds).toEqual(['home']);
+      expect(mock.getRoles().find(item => item.id === guest.id)).toEqual(guest);
+      mock.updateRole({ id: user.id, status: 0 });
+      expect(() => mock.updateRole(user)).toThrow('菜单');
+      expect(mock.getRoles().find(item => item.id === user.id)).toMatchObject({ menuIds: ['home'], status: 0 });
+      mock.deleteMenu('home');
+      expect(mock.getRoles().find(item => item.id === guest.id)?.menuIds).toEqual([]);
+    });
   });
 
   describe('menus', () => {
+    it('keeps generated menu IDs distinct from existing menu keys', () => {
+      const home = mock.getMenuTree().find(menu => menu.id === 'home')!;
+      const existing = mock.createMenu({ ...home, id: 'menu_1', path: '/first' });
+      expect(() => mock.createMenu(existing)).toThrow('菜单 ID 已存在');
+      const created = mock.createMenu({ ...home, id: undefined, path: '/second' });
+      expect(created.id).not.toBe(existing.id);
+      mock.deleteMenu(created.id);
+      expect(mock.getMenuTree()).toContain(existing);
+    });
+
     it('builds the tree from authMenuList keys', () => {
       expect(mock.getMenuTree().map(item => item.id)).toEqual(authMenuList.data.map(item => item.meta.key));
       const system = mock.getMenuTree().find(item => item.id === 'system');
