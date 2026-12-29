@@ -62,7 +62,12 @@ export const useTabsStore = create<TabsStoreState>()(
       }),
       {
         name: getStorageKey('tabs'),
-        version: 2.0
+        version: 3,
+        migrate: (persisted, version) => {
+          if (version !== 2) return { tabsList: [] };
+          const { tabsList } = persisted as TabsState;
+          return { tabsList: tabsList.map(tab => (tab.path.includes('?') ? { ...tab, closable: true } : tab)) };
+        }
       }
     )
   )

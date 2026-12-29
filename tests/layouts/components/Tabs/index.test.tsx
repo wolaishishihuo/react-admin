@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,6 +28,7 @@ describe('LayoutTabs', () => {
   });
 
   afterEach(() => {
+    cleanup();
     Element.prototype.scrollIntoView = originalScrollIntoView;
   });
 
@@ -58,6 +59,27 @@ describe('LayoutTabs', () => {
     expect(screen.getByText('首页')).toBeInTheDocument();
     expect(screen.getByText('账号管理')).toBeInTheDocument();
     router.dispose();
+  });
+
+  it('only pins the base path when a fixed page is opened with a query', async () => {
+    const router = createMemoryRouter(
+      [{ path: '/home/index', element: <LayoutTabs />, hydrateFallbackElement: <div />, loader: () => FLAT_MENU[0].meta }],
+      { initialEntries: ['/home/index?from=report'] }
+    );
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(useTabsStore.getState().tabsList).toHaveLength(2));
+    expect(useTabsStore.getState().tabsList).toMatchObject([
+      { path: '/home/index', closable: false },
+      { path: '/home/index?from=report', closable: true }
+    ]);
+    router.dispose();
+  });
+
+  it('repairs previously pinned search variants without losing persisted tabs', async () => {
+    const tabsList = ['/home/index', '/home/index?from=report'].map(path => ({ path, title: '首页', icon: '', closable: false }));
+    localStorage.setItem(useTabsStore.persist.getOptions().name!, JSON.stringify({ version: 2, state: { tabsList } }));
+    await useTabsStore.persist.rehydrate();
+    expect(useTabsStore.getState().tabsList).toEqual([tabsList[0], { ...tabsList[1], closable: true }]);
   });
 
   it('ignores redirect routes and routes without meta without throwing', async () => {

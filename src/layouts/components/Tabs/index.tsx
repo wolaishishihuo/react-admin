@@ -60,7 +60,7 @@ const LayoutTabs = () => {
       icon: meta.icon ?? '',
       title: meta.title,
       path,
-      closable: !meta.isAffix
+      closable: !meta.isAffix || path.includes('?')
     });
   }, [matches, path, addTab]);
 
