@@ -7,6 +7,7 @@ import { Icon } from '@/components/Icon';
 
 import FormFlag from '../../components/FormFlag';
 import {
+  useModalSubmit,
   enableStatusSwitchProps,
   formModalClassName,
   formModalStyles,
@@ -16,7 +17,6 @@ import {
 
 interface MenuFormModalProps {
   open: boolean;
-  saving: boolean;
   current: MenuItem | null;
   initialValues: Partial<MenuItem>;
   onSubmit: (values: ReqCreateMenu) => Promise<void>;
@@ -24,15 +24,12 @@ interface MenuFormModalProps {
 }
 
 const MenuFormModal = (props: MenuFormModalProps) => {
-  const { open, saving, current, initialValues, onSubmit, onCancel } = props;
+  const { open, current, initialValues, onSubmit, onCancel } = props;
   const [form] = Form.useForm<ReqCreateMenu>();
   const menuType = Form.useWatch('type', form);
   const icon = Form.useWatch('icon', form);
 
-  async function handleOk() {
-    const values = await form.validateFields();
-    await onSubmit(values);
-  }
+  const submitProps = useModalSubmit(form, onSubmit, onCancel);
 
   useEffect(() => {
     if (!open) return;
@@ -44,15 +41,20 @@ const MenuFormModal = (props: MenuFormModalProps) => {
     <Modal
       title={current ? '编辑菜单' : '新增菜单'}
       open={open}
-      confirmLoading={saving}
+      {...submitProps}
       width={formModalWidth.menu}
       className={formModalClassName}
       destroyOnHidden
       styles={formModalStyles}
-      onOk={handleOk}
-      onCancel={onCancel}
     >
-      <Form form={form} name='menu-manage-form' layout='vertical' preserve={false} initialValues={initialValues}>
+      <Form
+        form={form}
+        name='menu-manage-form'
+        disabled={submitProps.confirmLoading}
+        layout='vertical'
+        preserve={false}
+        initialValues={initialValues}
+      >
         <Form.Item label='菜单类型' name='type' rules={[{ required: true, message: '请选择菜单类型' }]}>
           <Segmented
             block

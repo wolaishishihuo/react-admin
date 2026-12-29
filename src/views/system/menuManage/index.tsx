@@ -30,13 +30,12 @@ const defaultFormValues: Partial<MenuItem> = {
 const MenuMange = () => {
   const actionRef = useRef<ActionType>(undefined);
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [current, setCurrent] = useState<MenuItem | null>(null);
   const [initialValues, setInitialValues] = useState<Partial<MenuItem>>(defaultFormValues);
   const { hasPerm } = useAuthButton();
 
   function reload() {
-    actionRef.current?.reload();
+    return actionRef.current?.reload();
   }
 
   function openModal(record?: Partial<MenuItem>) {
@@ -47,16 +46,11 @@ const MenuMange = () => {
 
   async function handleSubmit(values: ReqCreateMenu) {
     if (!hasPerm(current ? MENU_PERMS.UPDATE : MENU_PERMS.CREATE)) return;
-    setSaving(true);
-    try {
-      if (current) await fetchUpdateMenu({ ...current, ...values });
-      else await fetchCreateMenu(values);
-      setOpen(false);
-      message.success(current ? '编辑菜单成功' : '新增菜单成功');
-      reload();
-    } finally {
-      setSaving(false);
-    }
+    if (current) await fetchUpdateMenu({ ...current, ...values });
+    else await fetchCreateMenu(values);
+    setOpen(false);
+    message.success(current ? '编辑菜单成功' : '新增菜单成功');
+    reload();
   }
 
   function handleDelete(record: MenuItem) {
@@ -79,7 +73,7 @@ const MenuMange = () => {
   async function handleToggleStatus(record: MenuItem, checked: boolean) {
     if (!hasPerm(MENU_PERMS.UPDATE)) return;
     await fetchUpdateMenu({ ...record, status: checked ? 1 : 0 });
-    reload();
+    await reload();
   }
 
   async function requestMenus(params: ReqMenuList) {
@@ -119,7 +113,6 @@ const MenuMange = () => {
       />
       <MenuFormModal
         open={open}
-        saving={saving}
         current={current}
         initialValues={initialValues}
         onSubmit={handleSubmit}

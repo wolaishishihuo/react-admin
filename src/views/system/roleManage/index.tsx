@@ -28,12 +28,12 @@ const RoleManage = () => {
   const [current, setCurrent] = useState<RoleItem | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
   const { hasPerm } = useAuthButton();
-  const { mutateAsync: saveRole, isPending: saving } = useSaveRoleMutation();
+  const { mutateAsync: saveRole } = useSaveRoleMutation();
   const { mutateAsync: deleteRoles } = useDeleteRolesMutation();
 
   function reload() {
     setSelectedRowKeys([]);
-    actionRef.current?.reload();
+    return actionRef.current?.reload();
   }
 
   function openModal(record?: RoleItem) {
@@ -72,7 +72,7 @@ const RoleManage = () => {
   async function handleToggleStatus(record: RoleItem, checked: boolean) {
     if (!hasPerm(ROLE_PERMS.UPDATE)) return;
     await saveRole({ ...record, status: checked ? 1 : 0 });
-    reload();
+    await reload();
   }
 
   async function requestRoles(params: ReqRoleList) {
@@ -127,7 +127,7 @@ const RoleManage = () => {
           </AuthButton>
         ]}
       />
-      <RoleFormModal open={open} saving={saving} current={current} onSubmit={handleSubmit} onCancel={() => setOpen(false)} />
+      <RoleFormModal open={open} current={current} onSubmit={handleSubmit} onCancel={() => setOpen(false)} />
     </>
   );
 };

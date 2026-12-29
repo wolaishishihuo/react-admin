@@ -1,18 +1,19 @@
 import type { ProColumns } from '@ant-design/pro-components';
-import { Button, Space, Switch, Tag } from 'antd';
+import { Button, Space, Tag } from 'antd';
 
 import { RoleItem } from '@/apis/interface';
 import { BUILTIN_ROLE_CODES } from '@/apis/modules/system';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 
+import StatusSwitch from '../../components/StatusSwitch';
 import { ROLE_PERMS, STATUS_ENUM } from '../../constants';
 
 interface RoleColumnHandlers {
   canUpdate: boolean;
   onEdit: (record: RoleItem) => void;
   onDelete: (ids: string[], names: string[]) => void;
-  onToggleStatus: (record: RoleItem, checked: boolean) => void;
+  onToggleStatus: (record: RoleItem, checked: boolean) => Promise<void>;
 }
 
 export function getRoleColumns(handlers: RoleColumnHandlers): ProColumns<RoleItem>[] {
@@ -27,7 +28,7 @@ export function getRoleColumns(handlers: RoleColumnHandlers): ProColumns<RoleIte
       width: 100,
       valueEnum: STATUS_ENUM,
       render: (_, record) => (
-        <Switch
+        <StatusSwitch
           disabled={!canUpdate || BUILTIN_ROLE_CODES.includes(record.roleCode)}
           checked={record.status === 1}
           onChange={checked => onToggleStatus(record, checked)}

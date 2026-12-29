@@ -1,11 +1,12 @@
 import type { ProColumns } from '@ant-design/pro-components';
-import { Button, Space, Switch, Tag } from 'antd';
+import { Button, Space, Tag } from 'antd';
 
 import { AccountItem } from '@/apis/interface';
 import { BUILTIN_USERNAMES, getRoles } from '@/apis/modules/system';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 
+import StatusSwitch from '../../components/StatusSwitch';
 import { ACCOUNT_PERMS, STATUS_ENUM } from '../../constants';
 
 interface AccountColumnHandlers {
@@ -13,7 +14,7 @@ interface AccountColumnHandlers {
   onEdit: (record: AccountItem) => void;
   onResetPassword: (record: AccountItem) => void;
   onDelete: (ids: string[], names: string[]) => void;
-  onToggleStatus: (record: AccountItem, checked: boolean) => void;
+  onToggleStatus: (record: AccountItem, checked: boolean) => Promise<void>;
 }
 
 export function getAccountColumns(handlers: AccountColumnHandlers): ProColumns<AccountItem>[] {
@@ -54,7 +55,7 @@ export function getAccountColumns(handlers: AccountColumnHandlers): ProColumns<A
       width: 100,
       valueEnum: STATUS_ENUM,
       render: (_, record) => (
-        <Switch
+        <StatusSwitch
           disabled={!canUpdate || BUILTIN_USERNAMES.includes(record.username)}
           checked={record.status === 1}
           onChange={checked => onToggleStatus(record, checked)}

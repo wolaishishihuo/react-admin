@@ -5,11 +5,10 @@ import { type Key, useEffect } from 'react';
 import { MenuItem, ReqCreateRole, RoleItem } from '@/apis/interface';
 import { BUILTIN_ROLE_CODES, getMenuTree } from '@/apis/modules/system';
 
-import { enableStatusSwitchProps, formModalClassName, formModalStyles, formModalWidth } from '../../formModal';
+import { useModalSubmit, enableStatusSwitchProps, formModalClassName, formModalStyles, formModalWidth } from '../../formModal';
 
 interface RoleFormModalProps {
   open: boolean;
-  saving: boolean;
   current: RoleItem | null;
   onSubmit: (values: ReqCreateRole) => Promise<void>;
   onCancel: () => void;
@@ -52,14 +51,11 @@ const RoleMenuTree = (props: RoleMenuTreeProps) => {
 const emptyRole: ReqCreateRole = { roleName: '', roleCode: '', status: 1, menuIds: [], remark: '' };
 
 const RoleFormModal = (props: RoleFormModalProps) => {
-  const { open, saving, current, onSubmit, onCancel } = props;
+  const { open, current, onSubmit, onCancel } = props;
   const [form] = Form.useForm<ReqCreateRole>();
   const isBuiltin = !!current && BUILTIN_ROLE_CODES.includes(current.roleCode);
 
-  async function handleOk() {
-    const values = await form.validateFields();
-    await onSubmit(values);
-  }
+  const submitProps = useModalSubmit(form, onSubmit, onCancel);
 
   useEffect(() => {
     if (!open) return;
@@ -71,15 +67,20 @@ const RoleFormModal = (props: RoleFormModalProps) => {
     <Modal
       title={current ? '编辑角色' : '新增角色'}
       open={open}
-      confirmLoading={saving}
+      {...submitProps}
       width={formModalWidth.role}
       className={formModalClassName}
       destroyOnHidden
       styles={formModalStyles}
-      onOk={handleOk}
-      onCancel={onCancel}
     >
-      <Form form={form} name='role-manage-form' layout='vertical' preserve={false} initialValues={emptyRole}>
+      <Form
+        form={form}
+        name='role-manage-form'
+        disabled={submitProps.confirmLoading}
+        layout='vertical'
+        preserve={false}
+        initialValues={emptyRole}
+      >
         <Row gutter={16}>
           <Col span={12}>
             <Form.Item label='角色名称' name='roleName' rules={[{ required: true, message: '请输入角色名称' }]}>
@@ -88,7 +89,7 @@ const RoleFormModal = (props: RoleFormModalProps) => {
           </Col>
           <Col span={12}>
             <Form.Item label='角色标识' name='roleCode' rules={[{ required: true, message: '请输入角色标识' }]}>
-              <Input placeholder='例如 admin / user' disabled={isBuiltin} />
+              <Input placeholder='例如 admin / user' disabled={isBuiltin || submitProps.confirmLoading} />
             </Form.Item>
           </Col>
         </Row>
@@ -100,7 +101,7 @@ const RoleFormModal = (props: RoleFormModalProps) => {
           </Col>
           <Col span={8}>
             <Form.Item label='状态' name='status' {...enableStatusSwitchProps}>
-              <Switch size='small' />
+              <Switch size='small' disabled={isBuiltin || submitProps.confirmLoading} />
             </Form.Item>
           </Col>
         </Row>

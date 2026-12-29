@@ -4,13 +4,12 @@ import { useEffect } from 'react';
 import { AccountItem } from '@/apis/interface';
 import { BUILTIN_USERNAMES, useRoleOptionsQuery } from '@/apis/modules/system';
 
-import { enableStatusSwitchProps, formModalClassName, formModalStyles, formModalWidth } from '../../formModal';
+import { useModalSubmit, enableStatusSwitchProps, formModalClassName, formModalStyles, formModalWidth } from '../../formModal';
 
 export type AccountFormValues = Omit<AccountItem, 'id' | 'createTime'> & { password?: string };
 
 interface AccountFormModalProps {
   open: boolean;
-  saving: boolean;
   current: AccountItem | null;
   onSubmit: (values: AccountFormValues) => Promise<void>;
   onCancel: () => void;
@@ -29,15 +28,12 @@ const emptyAccount: AccountFormValues = {
 };
 
 const AccountFormModal = (props: AccountFormModalProps) => {
-  const { open, saving, current, onSubmit, onCancel } = props;
+  const { open, current, onSubmit, onCancel } = props;
   const [form] = Form.useForm<AccountFormValues>();
   const { data: roleOptions = [], isFetching: loadingRoles } = useRoleOptionsQuery(open);
   const isBuiltin = !!current && BUILTIN_USERNAMES.includes(current.username);
 
-  async function handleOk() {
-    const values = await form.validateFields();
-    await onSubmit(values);
-  }
+  const submitProps = useModalSubmit(form, onSubmit, onCancel);
 
   useEffect(() => {
     if (!open) return;
@@ -49,19 +45,24 @@ const AccountFormModal = (props: AccountFormModalProps) => {
     <Modal
       title={current ? '编辑账号' : '新增账号'}
       open={open}
-      confirmLoading={saving}
+      {...submitProps}
       width={formModalWidth.account}
       className={formModalClassName}
       destroyOnHidden
       styles={formModalStyles}
-      onOk={handleOk}
-      onCancel={onCancel}
     >
-      <Form form={form} name='account-manage-form' layout='vertical' preserve={false} initialValues={emptyAccount}>
+      <Form
+        form={form}
+        name='account-manage-form'
+        disabled={submitProps.confirmLoading}
+        layout='vertical'
+        preserve={false}
+        initialValues={emptyAccount}
+      >
         <Row gutter={16}>
           <Col span={12}>
             <Form.Item label='用户名' name='username' rules={[{ required: true, message: '请输入用户名' }]}>
-              <Input placeholder='请输入用户名' disabled={isBuiltin} />
+              <Input placeholder='请输入用户名' disabled={isBuiltin || submitProps.confirmLoading} />
             </Form.Item>
           </Col>
           <Col span={12}>
@@ -102,7 +103,7 @@ const AccountFormModal = (props: AccountFormModalProps) => {
           </Col>
           <Col span={12}>
             <Form.Item label='状态' name='status' {...enableStatusSwitchProps}>
-              <Switch size='small' />
+              <Switch size='small' disabled={isBuiltin || submitProps.confirmLoading} />
             </Form.Item>
           </Col>
         </Row>

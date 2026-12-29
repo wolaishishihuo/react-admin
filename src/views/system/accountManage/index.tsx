@@ -27,14 +27,13 @@ import { getAccountColumns } from './config/columns';
 const AccountManage = () => {
   const actionRef = useRef<ActionType>(undefined);
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [current, setCurrent] = useState<AccountItem | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
   const { hasPerm } = useAuthButton();
 
   function reload() {
     setSelectedRowKeys([]);
-    actionRef.current?.reload();
+    return actionRef.current?.reload();
   }
 
   function openModal(record?: AccountItem) {
@@ -44,26 +43,21 @@ const AccountManage = () => {
 
   async function handleSubmit(values: AccountFormValues) {
     if (!hasPerm(current ? ACCOUNT_PERMS.UPDATE : ACCOUNT_PERMS.CREATE)) return;
-    setSaving(true);
-    try {
-      const payload = {
-        username: values.username,
-        nickName: values.nickName,
-        gender: values.gender,
-        phone: values.phone,
-        email: values.email,
-        roleIds: values.roleIds,
-        status: values.status,
-        remark: values.remark || ''
-      };
-      if (current) await fetchUpdateAccount({ ...current, ...payload });
-      else await fetchCreateAccount(payload);
-      setOpen(false);
-      message.success(current ? '编辑账号成功' : '新增账号成功');
-      reload();
-    } finally {
-      setSaving(false);
-    }
+    const payload = {
+      username: values.username,
+      nickName: values.nickName,
+      gender: values.gender,
+      phone: values.phone,
+      email: values.email,
+      roleIds: values.roleIds,
+      status: values.status,
+      remark: values.remark || ''
+    };
+    if (current) await fetchUpdateAccount({ ...current, ...payload });
+    else await fetchCreateAccount(payload);
+    setOpen(false);
+    message.success(current ? '编辑账号成功' : '新增账号成功');
+    reload();
   }
 
   function handleDelete(ids: string[], names: string[]) {
@@ -103,7 +97,7 @@ const AccountManage = () => {
   async function handleToggleStatus(record: AccountItem, checked: boolean) {
     if (!hasPerm(ACCOUNT_PERMS.UPDATE)) return;
     await fetchUpdateAccount({ ...record, status: checked ? 1 : 0 });
-    reload();
+    await reload();
   }
 
   async function requestAccounts(params: ReqAccountList) {
@@ -159,7 +153,7 @@ const AccountManage = () => {
           </AuthButton>
         ]}
       />
-      <AccountFormModal open={open} saving={saving} current={current} onSubmit={handleSubmit} onCancel={() => setOpen(false)} />
+      <AccountFormModal open={open} current={current} onSubmit={handleSubmit} onCancel={() => setOpen(false)} />
     </>
   );
 };

@@ -1,10 +1,11 @@
 import type { ProColumns } from '@ant-design/pro-components';
-import { Button, Switch, Tag } from 'antd';
+import { Button, Tag } from 'antd';
 
 import { MenuItem } from '@/apis/interface';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 
+import StatusSwitch from '../../components/StatusSwitch';
 import { MENU_PERMS, STATUS_ENUM } from '../../constants';
 
 interface MenuColumnHandlers {
@@ -12,7 +13,7 @@ interface MenuColumnHandlers {
   onAddChild: (record: MenuItem) => void;
   onEdit: (record: MenuItem) => void;
   onDelete: (record: MenuItem) => void;
-  onToggleStatus: (record: MenuItem, checked: boolean) => void;
+  onToggleStatus: (record: MenuItem, checked: boolean) => Promise<void>;
 }
 
 export function getMenuColumns(handlers: MenuColumnHandlers): ProColumns<MenuItem>[] {
@@ -65,7 +66,7 @@ export function getMenuColumns(handlers: MenuColumnHandlers): ProColumns<MenuIte
       width: 90,
       valueEnum: STATUS_ENUM,
       render: (_, record) => (
-        <Switch disabled={!canUpdate} checked={record.status === 1} onChange={checked => onToggleStatus(record, checked)} />
+        <StatusSwitch disabled={!canUpdate} checked={record.status === 1} onChange={checked => onToggleStatus(record, checked)} />
       )
     },
     {
