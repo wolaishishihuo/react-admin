@@ -44,7 +44,7 @@ const LayoutTabs = () => {
   useEffect(() => {
     const visible = getFlatMenuList(showMenuList);
     for (const item of visible) {
-      if (!item.meta?.isAffix || !item.path) continue;
+      if (!item.meta.isAffix) continue;
       const tab = resolveTab(visible, item.path);
       if (tab) addTab(tab);
     }

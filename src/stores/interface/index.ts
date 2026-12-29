@@ -1,6 +1,6 @@
 import type { ConfigProviderProps } from 'antd';
 
-import { RouteObjectType } from '@/routers/interface';
+import type { NavigationItem, RouteObjectType } from '@/routers/interface';
 
 type SizeType = NonNullable<ConfigProviderProps['componentSize']>;
 
@@ -71,7 +71,7 @@ export interface UserAction {
 /* AuthState */
 export interface AuthState {
   authMenuList: RouteObjectType[];
-  showMenuList: RouteObjectType[];
+  showMenuList: NavigationItem[];
   flatMenuList: RouteObjectType[];
   authButtons: string[];
 }

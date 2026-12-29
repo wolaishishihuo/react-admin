@@ -53,7 +53,7 @@ const RouterGuard = (props: RouterGuardProps) => {
       const target = resolveMenuPage(flatMenuList, from)?.path ?? getLandingPath(showMenuList);
       return <Navigate to={target} replace />;
     }
-    if (matchPath(HOME_URL, pathname) && !resolveMenuPage(flatMenuList, HOME_URL)) {
+    if (matchPath(HOME_URL, pathname) && !resolveMenuPage(flatMenuList, pathname)) {
       return <Navigate to={getLandingPath(showMenuList)} replace />;
     }
   }

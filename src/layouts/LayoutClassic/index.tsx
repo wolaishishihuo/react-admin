@@ -12,7 +12,7 @@ import LayoutMenu from '@/layouts/components/Menu';
 import { LAYOUT_SIDER_COLLAPSED_WIDTH, LAYOUT_SIDER_WIDTH } from '@/layouts/constants';
 import type { MetaProps } from '@/routers/interface';
 import { useAuthStore, useGlobalStore } from '@/stores';
-import { findMenuBranch, getFirstLevelMenuList } from '@/utils';
+import { findMenuBranch } from '@/utils';
 
 const { Header, Sider } = Layout;
 
@@ -34,7 +34,6 @@ const LayoutClassic = () => {
       showMenuList: state.showMenuList
     }))
   );
-  const firstLevelMenuList = getFirstLevelMenuList(showMenuList);
   const meta = matches[matches.length - 1]?.data as MetaProps | undefined;
   const activePath = meta?.activeMenu ?? pathname;
   const activeTopPath = menuSplit ? findMenuBranch(authMenuList, activePath)[0]?.path : undefined;
@@ -49,7 +48,7 @@ const LayoutClassic = () => {
             <img src={logo} alt='logo' className='logo-img' />
             <h2 className='logo-text'>{APP_TITLE}</h2>
           </div>
-          {menuSplit ? <LayoutMenu mode='horizontal' menuList={firstLevelMenuList} menuSplit={true} /> : <ToolBarLeft />}
+          {menuSplit ? <LayoutMenu mode='horizontal' menuSplit /> : <ToolBarLeft />}
         </div>
         <div className='header-ri'>
           <ToolBarRight />

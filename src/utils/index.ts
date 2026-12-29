@@ -25,9 +25,9 @@ export function setStyleProperty(key: string, val: string) {
 /**
  * @description Flatten the menu using recursion for easier addition of dynamic routes.
  */
-export function getFlatMenuList(menuList: RouteObjectType[]): RouteObjectType[] {
-  const result: RouteObjectType[] = [];
-  function visit(items: RouteObjectType[]) {
+export function getFlatMenuList<T extends { children?: T[] }>(menuList: T[]): T[] {
+  const result: T[] = [];
+  function visit(items: T[]) {
     for (const item of items) {
       result.push(item);
       if (item.children) visit(item.children);
@@ -47,20 +47,13 @@ export function getShowMenuList(menuList: RouteObjectType[]): RouteObjectType[] 
 }
 
 /**
- * @description Obtain the first level menu
- */
-export function getFirstLevelMenuList(menuList: RouteObjectType[]) {
-  return menuList.map(item => ({ ...item, children: undefined }));
-}
-
-/**
  * 在菜单树中查找目标路径的完整祖先链（从顶层目录到匹配节点）；
  * 优先精确匹配节点 path，找不到时回退到首段路径前缀匹配，兼容未录入菜单的动态子路径。
  */
 export function findMenuBranch(menuList: RouteObjectType[], targetPath: string): RouteObjectType[] {
   function dfs(list: RouteObjectType[], trail: RouteObjectType[]): RouteObjectType[] | null {
     for (const item of list) {
-      const nextTrail = [...trail, item];
+      const nextTrail = item.path ? [...trail, item] : trail;
       if (item.path === targetPath) return nextTrail;
       if (item.children?.length) {
         const found = dfs(item.children, nextTrail);

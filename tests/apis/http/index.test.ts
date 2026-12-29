@@ -49,12 +49,8 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
     mockMessageError.mockReset();
 
     useUserStore.setState({ token: 'old-token', refreshToken: 'valid-refresh' });
-    useAuthStore.setState({
-      authMenuList: [{ path: '/home/index' }],
-      flatMenuList: [{ path: '/home/index' }],
-      showMenuList: [{ path: '/home/index' }],
-      authButtons: ['sys:user:create']
-    });
+    useAuthStore.getState().setAuthMenuList([{ path: '/home/index', element: '/home/index', meta: { title: '首页' } }]);
+    useAuthStore.getState().setAuthButtons(['sys:user:create']);
     useTabsStore.setState({
       tabsList: [{ icon: 'ri:home-line', title: '首页', path: '/home/index', closable: false }]
     });

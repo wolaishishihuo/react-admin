@@ -69,6 +69,11 @@ describe('menu projections', () => {
 });
 
 describe('findMenuBranch', () => {
+  it('ignores pathless wrappers so a promoted directory stays active in split layouts', () => {
+    const wrapped = [{ children: sampleMenus }];
+    expect(findMenuBranch(wrapped, '/system/log').map(item => item.path)).toEqual(['/ops', '/audit', '/system/log']);
+  });
+
   it('finds full ancestor chain for non-prefix multi-level menus without relying on meta.key', () => {
     const branch = findMenuBranch(sampleMenus, '/system/log');
     expect(branch.map(item => item.path)).toEqual(['/ops', '/audit', '/system/log']);

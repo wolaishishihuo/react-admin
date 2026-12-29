@@ -121,7 +121,7 @@ describe('LayoutTabs', () => {
     expect(useTabsStore.getState().tabsList).toEqual([tabsList[0], { ...tabsList[1], closable: true }]);
   });
 
-  it('skips directories, missing components and routes without a title', async () => {
+  it('uses the same title fallback as navigation, skipping directories and missing components', async () => {
     useAuthStore
       .getState()
       .setAuthMenuList([
@@ -134,15 +134,15 @@ describe('LayoutTabs', () => {
     render(<RouterProvider router={router} />);
 
     await waitFor(() => {
-      expect(useTabsStore.getState().tabsList.map(item => item.path)).toEqual(['/home/index']);
+      expect(useTabsStore.getState().tabsList).toMatchObject([{ path: '/home/index' }, { path: '/no-meta', title: '/no-meta' }]);
     });
 
     await act(() => router.navigate('/redirect-only'));
-    expect(useTabsStore.getState().tabsList).toHaveLength(1);
+    expect(useTabsStore.getState().tabsList).toHaveLength(2);
     await act(() => router.navigate('/missing'));
 
     await waitFor(() => {
-      expect(useTabsStore.getState().tabsList.map(item => item.path)).toEqual(['/home/index']);
+      expect(useTabsStore.getState().tabsList.map(item => item.path)).toEqual(['/home/index', '/no-meta']);
     });
 
     router.dispose();
