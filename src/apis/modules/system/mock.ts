@@ -266,6 +266,7 @@ export function updateRole(record: ReqUpdateRole) {
 }
 
 export function deleteRole(id: string) {
+  if (accountList.some(account => account.roleIds.includes(id))) throw new RangeError('角色已分配给账号，请先解除关联');
   roleList = roleList.filter(item => item.id !== id);
 }
 

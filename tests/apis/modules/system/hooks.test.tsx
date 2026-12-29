@@ -78,6 +78,8 @@ describe('system queries and mutations', () => {
   });
 
   it('refreshes role options for partial batch success and reports both outcomes', async () => {
+    const { fetchCreateRole } = await import('@/apis/modules/system/api');
+    const unused = await fetchCreateRole({ roleCode: 'unused', roleName: '未分配', status: 1, menuIds: ['home'], remark: '' });
     const { result } = renderHook(
       () => ({
         roles: hooks.useRoleOptionsQuery(),
@@ -86,12 +88,13 @@ describe('system queries and mutations', () => {
       { wrapper: createWrapper() }
     );
     await waitFor(() => expect(result.current.roles.isSuccess).toBe(true));
-    vi.spyOn(await import('@/apis/modules/system/api'), 'fetchDeleteRole').mockRejectedValueOnce(new Error('rejected'));
+    expect(result.current.roles.data?.map(role => role.value)).toContain(unused.id);
     await act(async () => {
-      const results = await result.current.remove.mutateAsync(['2', '3']);
+      const results = await result.current.remove.mutateAsync(['2', unused.id]);
       expect(results.map(item => item.status)).toEqual(['rejected', 'fulfilled']);
+      expect(results[0]).toMatchObject({ reason: expect.objectContaining({ message: expect.stringContaining('账号') }) });
     });
-    await waitFor(() => expect(result.current.roles.data?.map(role => role.value)).toEqual(['1', '2']));
+    await waitFor(() => expect(result.current.roles.data?.map(role => role.value)).toEqual(['1', '2', '3']));
   });
 
   it('fetches role options and refreshes them after creating or deleting a role', async () => {

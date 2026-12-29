@@ -19,3 +19,11 @@ it('keeps the selection on total failure without duplicating request errors', ()
   expect(message.warning).not.toHaveBeenCalled();
   expect(message.success).not.toHaveBeenCalled();
 });
+
+it('reports local role conflicts once while preserving partial success and retry behavior', () => {
+  const assigned = { status: 'rejected', reason: new RangeError('角色已分配给账号，请先解除关联') } as const;
+  expect(reportDeleteResult([assigned, assigned])).toBe(false);
+  expect(message.warning).toHaveBeenCalledExactlyOnceWith(assigned.reason.message);
+  expect(reportDeleteResult([deleted, assigned])).toBe(true);
+  expect(message.warning).toHaveBeenLastCalledWith('已删除 1 项，1 项删除失败。角色已分配给账号，请先解除关联');
+});
