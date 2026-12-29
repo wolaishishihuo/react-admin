@@ -57,6 +57,15 @@ export function resolveMenuPage(menus: RouteObjectType[], target: unknown) {
   }
 }
 
+/** 新开和恢复页签使用同一份权限与固定规则，只有菜单原路径可以固定。 */
+export function resolveTab(menus: RouteObjectType[], path: string) {
+  const page = resolveMenuPage(menus, path);
+  if (!page || page.path !== path) return;
+  const { meta } = page.menu;
+  if (!meta?.title || meta.isFull) return;
+  return { path, title: meta.title, icon: meta.icon ?? '', closable: !meta.isAffix || path !== page.menu.path };
+}
+
 /** 默认入口只从可见菜单树选取，避免误入隐藏目录下的详情页。 */
 export function getLandingPath(showMenuList: RouteObjectType[]) {
   const menus = getFlatMenuList(showMenuList);

@@ -5,7 +5,7 @@ import { Icon } from '@/components/Icon';
 type TabMenuHandlers = {
   currentPath: string;
   refresh: () => void;
-  maximize: () => void;
+  maximize: (path: string) => void;
   closeCurrent: (path: string) => void;
   closeLeft: (path: string) => void;
   closeRight: (path: string) => void;
@@ -13,7 +13,7 @@ type TabMenuHandlers = {
   closeAll: () => void;
 };
 
-export const buildTabMenuItems = (targetPath: string, handlers: TabMenuHandlers): MenuProps['items'] => {
+export const buildTabMenuItems = (targetPath: string, handlers: TabMenuHandlers, closable: boolean): MenuProps['items'] => {
   const isCurrent = targetPath === handlers.currentPath;
 
   return [
@@ -28,11 +28,12 @@ export const buildTabMenuItems = (targetPath: string, handlers: TabMenuHandlers)
       key: 'maximize',
       label: <span>最大化</span>,
       icon: <Icon className='text-14px' icon='ri:fullscreen-line' />,
-      onClick: handlers.maximize
+      onClick: () => handlers.maximize(targetPath)
     },
     { type: 'divider' },
     {
       key: 'closeCurrent',
+      disabled: !closable,
       label: <span>关闭当前</span>,
       icon: <Icon className='text-14px' icon='ri:close-circle-line' />,
       onClick: () => handlers.closeCurrent(targetPath)

@@ -28,6 +28,7 @@ import { deferred } from '../../helpers/deferred';
 
 describe('initPermissions', () => {
   afterEach(() => {
+    useTabsStore.setState({ tabsList: [] });
     useUserStore.setState({ token: '', refreshToken: '', userInfo: { name: '' } });
     useAuthStore.setState({ authMenuList: [], showMenuList: [], flatMenuList: [], authButtons: [] });
     vi.resetAllMocks();
@@ -46,6 +47,29 @@ describe('initPermissions', () => {
     expect(useUserStore.getState().userInfo.name).toBe('alice');
     expect(useAuthStore.getState().authButtons).toEqual(['order:create']);
     expect(useAuthStore.getState().authMenuList.map(item => item.path)).toEqual(['/order/list', '/fleet/overview']);
+  });
+
+  it('keeps only authorized layout tabs and reconciles titles and pinned query variants', async () => {
+    mockGetCurrentUser.mockResolvedValueOnce({ name: 'alice' });
+    mockGetAuthMenuList.mockResolvedValueOnce([
+      { path: '/home/index', element: '/home/index', meta: { title: '首页', isAffix: true } },
+      { path: '/full', element: '/home/index', meta: { isFull: true } },
+      { path: '/dir', redirect: '/home/index' }
+    ]);
+    useUserStore.setState({ token: 'token' });
+    useTabsStore.setState({
+      tabsList: ['/removed', '/full', '/dir', '/home/index', '/home/index?id=1'].map(path => ({
+        path,
+        title: '旧标题',
+        icon: '',
+        closable: false
+      }))
+    });
+    await initPermissions('token');
+    expect(useTabsStore.getState().tabsList).toMatchObject([
+      { path: '/home/index', title: '首页', closable: false },
+      { path: '/home/index?id=1', title: '首页', closable: true }
+    ]);
   });
 
   it('resets auth state and rejects when menu list is empty', async () => {

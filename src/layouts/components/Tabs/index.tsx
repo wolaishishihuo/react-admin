@@ -2,19 +2,18 @@ import './index.css';
 import { Dropdown } from 'antd';
 import type { MouseEvent } from 'react';
 import { useContext, useEffect, useRef } from 'react';
-import { useLocation, useMatches, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 
 import { Icon } from '@/components/Icon';
-import { HOME_URL } from '@/config';
 import { RefreshContext } from '@/context/Refresh';
-import { MetaProps } from '@/routers/interface';
+import { getLandingPath, resolveTab } from '@/routers/helper/menuRoutes';
 import { useAuthStore, useGlobalStore, useTabsStore } from '@/stores';
+import { getFlatMenuList } from '@/utils';
 
 import { buildTabMenuItems } from './tabMenu';
 
 const LayoutTabs = () => {
-  const matches = useMatches();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -37,32 +36,24 @@ const LayoutTabs = () => {
       closeMultipleTab: state.closeMultipleTab
     }))
   );
-  const flatMenuList = useAuthStore(state => state.flatMenuList);
+  const { flatMenuList, showMenuList } = useAuthStore(
+    useShallow(state => ({ flatMenuList: state.flatMenuList, showMenuList: state.showMenuList }))
+  );
   const { refresh } = useContext(RefreshContext);
 
   useEffect(() => {
-    flatMenuList.forEach(item => {
-      if (item.meta?.isAffix && !item.meta.isHide && !item.meta.isFull) {
-        addTab({
-          icon: item.meta.icon!,
-          title: item.meta.title!,
-          path: item.path!,
-          closable: !item.meta.isAffix
-        });
-      }
-    });
-  }, [flatMenuList, addTab]);
+    const visible = getFlatMenuList(showMenuList);
+    for (const item of visible) {
+      if (!item.meta?.isAffix || !item.path) continue;
+      const tab = resolveTab(visible, item.path);
+      if (tab) addTab(tab);
+    }
+  }, [showMenuList, addTab]);
 
   useEffect(() => {
-    const meta = matches[matches.length - 1]?.data as (MetaProps & { redirect?: boolean }) | undefined;
-    if (!meta || meta.redirect || !meta.title) return;
-    addTab({
-      icon: meta.icon ?? '',
-      title: meta.title,
-      path,
-      closable: !meta.isAffix || path.includes('?')
-    });
-  }, [matches, path, addTab]);
+    const tab = resolveTab(flatMenuList, path);
+    if (tab) addTab(tab);
+  }, [flatMenuList, path, addTab]);
 
   useEffect(() => {
     const scroller = scrollRef.current;
@@ -84,31 +75,45 @@ const LayoutTabs = () => {
   }, [path, tabsList]);
 
   function removeAndNavigate(tabPath: string) {
+    if (tabsList.length < 2) return;
     const nextPath = removeTab(tabPath, tabPath === path);
-    if (nextPath) navigate(nextPath);
+    if (nextPath) navigate(nextPath, { replace: true });
+  }
+
+  function closeRelated(target: string, side?: 'left' | 'right') {
+    if (side) closeTabsOnSide(target, side);
+    else closeMultipleTab(target);
+    if (!useTabsStore.getState().tabsList.some(tab => tab.path === path)) {
+      navigate(target, { replace: true });
+    }
   }
 
   const handlers = {
     currentPath: path,
     refresh,
-    maximize: () => setGlobalState('maximize', true),
+    maximize: (target: string) => {
+      if (target !== path) navigate(target);
+      setGlobalState('maximize', true);
+    },
     closeCurrent: removeAndNavigate,
-    closeLeft: (tabPath: string) => closeTabsOnSide(tabPath, 'left'),
-    closeRight: (tabPath: string) => closeTabsOnSide(tabPath, 'right'),
-    closeOther: (tabPath: string) => closeMultipleTab(tabPath),
+    closeLeft: (tabPath: string) => closeRelated(tabPath, 'left'),
+    closeRight: (tabPath: string) => closeRelated(tabPath, 'right'),
+    closeOther: (tabPath: string) => closeRelated(tabPath),
     closeAll: () => {
-      closeMultipleTab();
-      navigate(HOME_URL);
+      const landing = getLandingPath(showMenuList);
+      closeMultipleTab(landing);
+      if (path !== landing) navigate(landing, { replace: true });
     }
   };
 
-  function closeTab(event: MouseEvent, tabPath: string, closable: boolean) {
+  function closeTab(event: MouseEvent, tabPath: string) {
     event.stopPropagation();
-    if (!closable) return;
     removeAndNavigate(tabPath);
   }
 
   if (!tabs) return null;
+
+  const canCloseCurrent = tabsList.length > 1 && tabsList.some(tab => tab.path === path && tab.closable);
 
   return (
     <div className='work-tab'>
@@ -119,12 +124,16 @@ const LayoutTabs = () => {
             const showClose = item.closable && tabsList.length > 1;
 
             return (
-              <Dropdown key={item.path} trigger={['contextMenu']} menu={{ items: buildTabMenuItems(item.path, handlers) }}>
+              <Dropdown
+                key={item.path}
+                trigger={['contextMenu']}
+                menu={{ items: buildTabMenuItems(item.path, handlers, showClose) }}
+              >
                 <li className={`work-tab-item${active ? ' is-active' : ''}`} onClick={() => navigate(item.path)}>
                   {tabsIcon && item.icon && <Icon className='work-tab-icon' icon={item.icon} />}
                   <span className='work-tab-title'>{item.title}</span>
                   {showClose && (
-                    <span className='work-tab-close' onClick={event => closeTab(event, item.path, item.closable)}>
+                    <span className='work-tab-close' onClick={event => closeTab(event, item.path)}>
                       <Icon icon='ri:close-line' />
                     </span>
                   )}
@@ -134,7 +143,7 @@ const LayoutTabs = () => {
           })}
         </ul>
       </div>
-      <Dropdown trigger={['click']} menu={{ items: buildTabMenuItems(path, handlers) }}>
+      <Dropdown trigger={['click']} menu={{ items: buildTabMenuItems(path, handlers, canCloseCurrent) }}>
         <button className='work-tab-more' type='button'>
           <Icon icon='ri:arrow-down-s-line' />
         </button>

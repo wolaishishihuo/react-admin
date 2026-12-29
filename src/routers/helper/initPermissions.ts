@@ -2,7 +2,9 @@ import http, { clearAuthSession } from '@/apis/http';
 import { fetchGetAuthMenuList } from '@/apis/modules/login';
 import { fetchGetCurrentUser } from '@/apis/modules/user';
 import { notification } from '@/hooks/useMessage';
-import { useAuthStore, useUserStore } from '@/stores';
+import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
+
+import { resolveTab } from './menuRoutes';
 
 let inFlight: { token: string; signal: AbortSignal; promise: Promise<boolean> } | null = null;
 
@@ -35,6 +37,11 @@ async function loadPermissions(token: string, signal: AbortSignal) {
     useUserStore.getState().setUserInfo({ name: currentUser.name ?? '' });
     useAuthStore.getState().setAuthButtons(currentUser.buttons ?? []);
     useAuthStore.getState().setAuthMenuList(menuList);
+    const { tabsList, setTabsList } = useTabsStore.getState();
+    if (tabsList.length) {
+      const { flatMenuList } = useAuthStore.getState();
+      setTabsList(tabsList.flatMap(({ path }) => resolveTab(flatMenuList, path) ?? []));
+    }
     return true;
   } catch (error) {
     if (!signal.aborted && useUserStore.getState().token === token) clearAuthSession();
