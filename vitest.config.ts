@@ -3,6 +3,8 @@ import { resolve } from 'path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+import { getStaticIcons } from './build/icons.ts';
+
 /**
  * Standalone on purpose: merging `vite.config.ts` would pull compression,
  * html inject, and vite-plugin-checker into every test run.
@@ -13,6 +15,7 @@ import { defineConfig } from 'vitest/config';
  * local `VITE_PROXY` values.
  */
 export default defineConfig({
+  define: { __RI_ICONS__: JSON.stringify(getStaticIcons(import.meta.dirname)) },
   plugins: [react()],
   resolve: {
     alias: {

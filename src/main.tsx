@@ -1,4 +1,3 @@
-import '@/assets/icons/register';
 import 'antd/dist/reset.css';
 import '@/styles/index.css';
 import 'virtual:uno.css';

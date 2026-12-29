@@ -77,7 +77,7 @@
   },
   "overrides": [
     {
-      "files": ["src/components/Icon/index.tsx", "src/assets/icons/register.ts"],
+      "files": ["src/components/Icon/index.tsx"],
       "rules": {
         "no-restricted-imports": "off"
       }

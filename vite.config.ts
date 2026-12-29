@@ -3,6 +3,7 @@ import { resolve } from 'path';
 import { ConfigEnv, defineConfig, loadEnv, UserConfig } from 'vite';
 
 import { wrapperEnv } from './build/getEnv.ts';
+import { getStaticIcons } from './build/icons.ts';
 import { createVitePlugins } from './build/plugins.ts';
 import { createProxy } from './build/proxy.ts';
 
@@ -14,6 +15,7 @@ export default defineConfig(({ mode }: ConfigEnv): UserConfig => {
 
   return {
     base: viteEnv.VITE_PUBLIC_PATH,
+    define: { __RI_ICONS__: JSON.stringify(getStaticIcons(root)) },
     root,
     resolve: {
       alias: {
@@ -51,8 +53,8 @@ export default defineConfig(({ mode }: ConfigEnv): UserConfig => {
             // 仅拆出高频稳定基础包，保留 Rolldown 对 antd/pro-components 各懒加载页面的自动按需拆分
             includeDependenciesRecursively: false,
             groups: [
-              // 离线完整 Remix Icon 集（~1 MB）长期不变，独立分包避免业务发布使其缓存失效
-              { name: 'vendor-icons', test: /node_modules[\\/](@iconify-json|@iconify)[\\/]/, priority: 30 },
+              // 离线全集与渲染组件分开，动态菜单用到未预注册的图标时才加载。
+              { name: 'vendor-icons', test: /node_modules[\\/]@iconify-json[\\/]/, priority: 30 },
               // tslib 必须随图表引擎初始化，否则引擎会反向依赖注册图表的业务分包。
               {
                 name: 'vendor-echarts',
