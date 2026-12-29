@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RouteObjectType } from '@/routers/interface';
-import { findMenuBranch } from '@/utils';
+import { findMenuBranch, getFlatMenuList, getShowMenuList } from '@/utils';
 
 const sampleMenus: RouteObjectType[] = [
   {
@@ -39,6 +39,34 @@ const sampleMenus: RouteObjectType[] = [
     ]
   }
 ];
+
+describe('menu projections', () => {
+  it('keeps hidden routes in order while filtering entire hidden branches from navigation', () => {
+    const menus = [...sampleMenus, { path: '/hidden', meta: { isHide: true }, children: [{ path: '/child' }] }];
+    const original = structuredClone(menus);
+    const shown = getShowMenuList(menus);
+    expect(getFlatMenuList(menus).map(item => item.path)).toEqual([
+      '/home/index',
+      '/ops',
+      '/audit',
+      '/system/log',
+      '/system/logDetail',
+      '/system',
+      '/system/accountManage',
+      '/hidden',
+      '/child'
+    ]);
+    expect(getFlatMenuList(shown).map(item => item.path)).toEqual([
+      '/home/index',
+      '/ops',
+      '/audit',
+      '/system/log',
+      '/system',
+      '/system/accountManage'
+    ]);
+    expect(menus).toEqual(original);
+  });
+});
 
 describe('findMenuBranch', () => {
   it('finds full ancestor chain for non-prefix multi-level menus without relying on meta.key', () => {

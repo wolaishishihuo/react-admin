@@ -13,6 +13,24 @@ describe('convertToDynamicRouterFormat', () => {
     vi.restoreAllMocks();
   });
 
+  it('builds flat routes without modifying shared menus or dropping hidden children', () => {
+    useAuthStore.getState().setAuthMenuList([
+      {
+        path: '/group',
+        redirect: '/home/index',
+        children: [{ path: '/home/index', element: '/home/index', meta: { isHide: true } }]
+      }
+    ]);
+    const { flatMenuList, authMenuList } = useAuthStore.getState();
+    const routes = convertToDynamicRouterFormat([...flatMenuList, { path: '/standalone', meta: { isFull: true } }]);
+    expect(routes[1]?.path).toBe('/standalone');
+    expect(routes[0].children?.map(route => route.path)).toEqual(['/group', '/home/index']);
+    expect(routes[0].children?.[0].children).toBeUndefined();
+    expect(authMenuList[0].children).toHaveLength(1);
+    expect(flatMenuList[1].element).toBe('/home/index');
+    expect(flatMenuList[0].loader).toBeUndefined();
+  });
+
   it('falls back to NotFound instead of throwing when backend returns an unknown element path', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     useUserStore.getState().setTokens('valid-token', '');
@@ -34,5 +52,6 @@ describe('convertToDynamicRouterFormat', () => {
 
     expect(await screen.findByText('404')).toBeInTheDocument();
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('/src/views/ghost/missing/index.tsx'));
+    router.dispose();
   });
 });

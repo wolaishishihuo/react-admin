@@ -26,21 +26,24 @@ export function setStyleProperty(key: string, val: string) {
  * @description Flatten the menu using recursion for easier addition of dynamic routes.
  */
 export function getFlatMenuList(menuList: RouteObjectType[]): RouteObjectType[] {
-  const newMenuList: RouteObjectType[] = JSON.parse(JSON.stringify(menuList));
-  return newMenuList.flatMap(item => [item, ...(item.children ? getFlatMenuList(item.children) : [])]);
+  const result: RouteObjectType[] = [];
+  function visit(items: RouteObjectType[]) {
+    for (const item of items) {
+      result.push(item);
+      if (item.children) visit(item.children);
+    }
+  }
+  visit(menuList);
+  return result;
 }
 
 /**
  * @description Use recursion to filter out the menu items that need to be rendered in the left menu (excluding menus with isHide == true).
  */
-export function getShowMenuList(menuList: RouteObjectType[]) {
-  const newMenuList: RouteObjectType[] = JSON.parse(JSON.stringify(menuList));
-  return newMenuList.filter(item => {
-    if (item.children?.length) {
-      item.children = getShowMenuList(item.children);
-    }
-    return !item.meta?.isHide;
-  });
+export function getShowMenuList(menuList: RouteObjectType[]): RouteObjectType[] {
+  return menuList
+    .filter(item => !item.meta?.isHide)
+    .map(item => (item.children?.length ? { ...item, children: getShowMenuList(item.children) } : item));
 }
 
 /**

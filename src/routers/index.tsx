@@ -50,16 +50,16 @@ const RouterProvider = () => {
   const client = useQueryClient();
 
   const token = useUserStore(state => state.token);
-  const authMenuList = useAuthStore(state => state.authMenuList);
+  const flatMenuList = useAuthStore(state => state.flatMenuList);
   const [pathname, setPathname] = useState(getLocationPath);
   const prevTokenRef = useRef(token);
   const prevRouterRef = useRef<ReturnType<typeof createAppRouter> | null>(null);
 
   useEffect(() => {
-    if (token && !authMenuList.length) {
+    if (token && !flatMenuList.length) {
       initPermissions(token).catch(() => {});
     }
-  }, [authMenuList.length, token]);
+  }, [flatMenuList.length, token]);
 
   // Clear Query cache only after token transitions to empty and protected pages have unmounted
   useEffect(() => {
@@ -70,12 +70,12 @@ const RouterProvider = () => {
   }, [client, token]);
 
   // Keep the static router while still on /login so hydrating menus does not remount the login page
-  const useFullRouter = Boolean(token) && authMenuList.length > 0 && pathname !== LOGIN_URL;
+  const useFullRouter = Boolean(token) && flatMenuList.length > 0 && pathname !== LOGIN_URL;
 
   const routerList = useMemo(() => {
     if (!useFullRouter) return wrappedStaticRouter;
 
-    const dynamicRouter = convertToDynamicRouterFormat(authMenuList);
+    const dynamicRouter = convertToDynamicRouterFormat(flatMenuList);
     const staticRouter = wrappedStaticRouter.map(route =>
       route.path === '*'
         ? {
@@ -90,7 +90,7 @@ const RouterProvider = () => {
     );
 
     return [...staticRouter, ...dynamicRouter];
-  }, [useFullRouter, authMenuList]);
+  }, [useFullRouter, flatMenuList]);
 
   const router = useMemo(() => createAppRouter(routerList as RouteObject[]), [routerList]);
 
@@ -109,7 +109,7 @@ const RouterProvider = () => {
   }, [router]);
 
   // Menu routes are not persisted; wait before matching protected URLs so RR7 does not flash the 404 page
-  const waitingAuthRoutes = Boolean(token) && !authMenuList.length && !PUBLIC_PATHS.has(getLocationPath());
+  const waitingAuthRoutes = Boolean(token) && !flatMenuList.length && !PUBLIC_PATHS.has(getLocationPath());
   if (waitingAuthRoutes) return <Loading />;
 
   return <Router router={router} />;

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { App as AppProvider } from 'antd';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,6 +41,8 @@ vi.mock('@/routers/helper/initPermissions', () => ({
   initPermissions: vi.fn(async () => {})
 }));
 
+vi.mock('@/views/login/index', () => ({ default: () => <div>login-page</div> }));
+
 import { createQueryClient } from '@/apis/query';
 import RouterProvider from '@/routers';
 import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
@@ -49,13 +51,14 @@ describe('RouterProvider router lifecycle', () => {
   beforeEach(() => {
     createdRouters.length = 0;
     disposeSpies.length = 0;
-    window.location.hash = '#/home/index';
+    window.history.replaceState(null, '', '#/home/index');
     useUserStore.setState({ token: '', refreshToken: '' });
     useAuthStore.setState({ authMenuList: [], flatMenuList: [], showMenuList: [], authButtons: [] });
     useTabsStore.setState({ tabsList: [] });
   });
 
   afterEach(() => {
+    cleanup();
     createdRouters.forEach(router => router.dispose());
     createdRouters.length = 0;
     document.documentElement.removeAttribute('style');
@@ -89,6 +92,7 @@ describe('RouterProvider router lifecycle', () => {
       expect(disposeSpies[0]).toHaveBeenCalledTimes(1);
     });
     expect(disposeSpies[1]).not.toHaveBeenCalled();
+    expect(await screen.findByText('home-page')).toBeInTheDocument();
 
     // Logout -> swaps back to static router and disposes old dynamic router
     act(() => {
@@ -101,6 +105,7 @@ describe('RouterProvider router lifecycle', () => {
       expect(disposeSpies[1]).toHaveBeenCalledTimes(1);
     });
     expect(disposeSpies[2]).not.toHaveBeenCalled();
+    expect(await screen.findByText('login-page')).toBeInTheDocument();
   });
 
   it('does not dispose the active router on StrictMode double-invoked effects', async () => {
@@ -129,5 +134,6 @@ describe('RouterProvider router lifecycle', () => {
     await waitFor(() => {
       expect(disposeSpies.filter(spy => spy.mock.calls.length === 1)).toHaveLength(1);
     });
+    expect(await screen.findByText('home-page')).toBeInTheDocument();
   });
 });
