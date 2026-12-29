@@ -1,11 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createBrowserRouter, createHashRouter, RouteObject, RouterProvider as Router } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createBrowserRouter, createHashRouter, Outlet, type RouteObject, RouterProvider as Router } from 'react-router-dom';
 
 import NotFound from '@/components/Error/404';
 import RouteError from '@/components/Error/RouteError';
 import { Loading } from '@/components/Loading';
-import { LOGIN_URL } from '@/config';
 import { RouterModeEnum } from '@/constants';
 import useMessage from '@/hooks/useMessage';
 import useTheme from '@/hooks/useTheme';
@@ -14,46 +13,49 @@ import { useAuthStore, useUserStore } from '@/stores';
 import { convertToDynamicRouterFormat } from './helper/ConvertRouter';
 import { initPermissions } from './helper/initPermissions';
 import RouterGuard from './helper/RouterGuard';
-import { wrappedStaticRouter } from './modules/staticRouter';
+import type { RouteObjectType } from './interface';
+import { staticRouter } from './modules/staticRouter';
 
-const mode = import.meta.env.VITE_ROUTER_MODE;
+const createRouter = import.meta.env.VITE_ROUTER_MODE === RouterModeEnum.HASH ? createHashRouter : createBrowserRouter;
 
-const PUBLIC_PATHS = new Set([LOGIN_URL, '/403', '/404', '/500', '/']);
-
-const getLocationPath = () => {
-  if (mode === RouterModeEnum.HASH) {
-    const hash = window.location.hash.replace(/^#/, '');
-    return (hash || '/').split('?')[0] || '/';
-  }
-  return window.location.pathname;
-};
-
-const createAppRouter = (routerList: RouteObject[]) => {
-  const routes: RouteObject[] = [
+function createAppRouter(menus: RouteObjectType[] | null) {
+  const dynamic = menus ? convertToDynamicRouterFormat(menus) : [];
+  return createRouter([
     {
+      element: (
+        <RouterGuard>
+          <Outlet />
+        </RouterGuard>
+      ),
       errorElement: <RouteError />,
       hydrateFallbackElement: <Loading />,
-      children: routerList
+      children: [
+        ...staticRouter,
+        ...(dynamic as RouteObject[]),
+        // 权限初始化完成前，刷新业务页不能短暂显示 404。
+        { path: '*', element: menus ? <NotFound /> : <Loading /> }
+      ]
     }
-  ];
-  return mode === RouterModeEnum.HASH ? createHashRouter(routes) : createBrowserRouter(routes);
-};
+  ]);
+}
 
-/**
- * @description Route file entry
- */
 const RouterProvider = () => {
-  // useTheme && useMessage
   useTheme();
   useMessage();
 
   const client = useQueryClient();
-
   const token = useUserStore(state => state.token);
   const flatMenuList = useAuthStore(state => state.flatMenuList);
-  const [pathname, setPathname] = useState(getLocationPath);
   const prevTokenRef = useRef(token);
-  const prevRouterRef = useRef<ReturnType<typeof createAppRouter> | null>(null);
+  const menus = token && flatMenuList.length ? flatMenuList : null;
+  const [active, setActive] = useState<{ menus: typeof menus; router: ReturnType<typeof createRouter> }>();
+
+  // 创建路由会监听浏览器历史。菜单更换和卸载时同步释放旧实例，包括 StrictMode 的试挂载。
+  useLayoutEffect(() => {
+    const router = createAppRouter(menus);
+    setActive({ menus, router });
+    return () => router.dispose();
+  }, [menus]);
 
   useEffect(() => {
     if (token && !flatMenuList.length) {
@@ -61,58 +63,15 @@ const RouterProvider = () => {
     }
   }, [flatMenuList.length, token]);
 
-  // Clear Query cache only after token transitions to empty and protected pages have unmounted
+  // 受保护页面卸载后再清理 Query 缓存，避免触发活跃查询重发。
   useEffect(() => {
-    if (prevTokenRef.current && !token) {
-      client.clear();
-    }
+    if (prevTokenRef.current && !token) client.clear();
     prevTokenRef.current = token;
   }, [client, token]);
 
-  // Keep the static router while still on /login so hydrating menus does not remount the login page
-  const useFullRouter = Boolean(token) && flatMenuList.length > 0 && pathname !== LOGIN_URL;
-
-  const routerList = useMemo(() => {
-    if (!useFullRouter) return wrappedStaticRouter;
-
-    const dynamicRouter = convertToDynamicRouterFormat(flatMenuList);
-    const staticRouter = wrappedStaticRouter.map(route =>
-      route.path === '*'
-        ? {
-            ...route,
-            element: (
-              <RouterGuard>
-                <NotFound />
-              </RouterGuard>
-            )
-          }
-        : route
-    );
-
-    return [...staticRouter, ...dynamicRouter];
-  }, [useFullRouter, flatMenuList]);
-
-  const router = useMemo(() => createAppRouter(routerList as RouteObject[]), [routerList]);
-
-  useEffect(() => {
-    if (prevRouterRef.current && prevRouterRef.current !== router) {
-      prevRouterRef.current.dispose();
-    }
-    prevRouterRef.current = router;
-
-    return router.subscribe(() => {
-      setPathname(prev => {
-        const next = getLocationPath();
-        return prev === next ? prev : next;
-      });
-    });
-  }, [router]);
-
-  // Menu routes are not persisted; wait before matching protected URLs so RR7 does not flash the 404 page
-  const waitingAuthRoutes = Boolean(token) && !flatMenuList.length && !PUBLIC_PATHS.has(getLocationPath());
-  if (waitingAuthRoutes) return <Loading />;
-
-  return <Router router={router} />;
+  // React Router 会保留首次匹配结果，权限变化时先卸载旧页面再挂载新的路由表。
+  if (active?.menus !== menus) return <Loading />;
+  return <Router router={active.router} />;
 };
 
 export default RouterProvider;

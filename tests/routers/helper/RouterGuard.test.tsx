@@ -1,8 +1,8 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { useEffect, useMemo, useRef } from 'react';
 import { createMemoryRouter, RouterProvider as ReactRouterProvider } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAuthSession } from '@/apis/http';
 import { createQueryClient } from '@/apis/query';
@@ -83,6 +83,8 @@ function renderGuardedApp(options: { initialPath: string; fetchHome: () => Promi
 }
 
 describe('RouterGuard & logout Query lifecycle', () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     useUserStore.setState({ token: '', refreshToken: '' });
     useAuthStore.setState({ authMenuList: [], flatMenuList: [], showMenuList: [], authButtons: [] });
@@ -101,12 +103,8 @@ describe('RouterGuard & logout Query lifecycle', () => {
 
   it('does not re-fetch mounted home query when logging out and clears Query cache after unmount', async () => {
     useUserStore.setState({ token: 'valid-token', refreshToken: 'valid-refresh' });
-    useAuthStore.setState({
-      authMenuList: [{ path: '/home/index' }],
-      flatMenuList: [{ path: '/home/index' }],
-      showMenuList: [{ path: '/home/index' }],
-      authButtons: ['sys:user:create']
-    });
+    useAuthStore.getState().setAuthMenuList([{ path: '/home/index', element: '/home/index' }]);
+    useAuthStore.getState().setAuthButtons(['sys:user:create']);
 
     const fetchHome = vi.fn(async () => ({ total: 99 }));
     const { queryClient } = renderGuardedApp({ initialPath: '/home/index', fetchHome });

@@ -4,8 +4,7 @@ import { App as AppProvider } from 'antd';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { createdRouters, disposeSpies } = vi.hoisted(() => ({
-  createdRouters: [] as Array<{ dispose: () => void }>,
+const { disposeSpies } = vi.hoisted(() => ({
   disposeSpies: [] as ReturnType<typeof vi.fn>[]
 }));
 
@@ -15,7 +14,6 @@ vi.mock('react-router-dom', async () => {
     const originalDispose = router.dispose.bind(router);
     const spy = vi.fn(() => originalDispose());
     router.dispose = spy;
-    createdRouters.push({ dispose: originalDispose });
     disposeSpies.push(spy);
     return router;
   };
@@ -27,15 +25,8 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
-vi.mock('@/routers/helper/ConvertRouter', () => ({
-  convertToDynamicRouterFormat: () => [
-    {
-      path: '/home/index',
-      loader: () => ({ title: '首页' }),
-      element: <div>home-page</div>
-    }
-  ]
-}));
+vi.mock('@/layouts', async () => ({ default: (await import('react-router-dom')).Outlet }));
+vi.mock('@/views/home/index', () => ({ default: () => <div>home-page</div> }));
 
 vi.mock('@/routers/helper/initPermissions', () => ({
   initPermissions: vi.fn(async () => {})
@@ -47,9 +38,18 @@ import { createQueryClient } from '@/apis/query';
 import RouterProvider from '@/routers';
 import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
 
+function renderRouter() {
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <AppProvider>
+        <RouterProvider />
+      </AppProvider>
+    </QueryClientProvider>
+  );
+}
+
 describe('RouterProvider router lifecycle', () => {
   beforeEach(() => {
-    createdRouters.length = 0;
     disposeSpies.length = 0;
     window.history.replaceState(null, '', '#/home/index');
     useUserStore.setState({ token: '', refreshToken: '' });
@@ -59,22 +59,23 @@ describe('RouterProvider router lifecycle', () => {
 
   afterEach(() => {
     cleanup();
-    createdRouters.forEach(router => router.dispose());
-    createdRouters.length = 0;
     document.documentElement.removeAttribute('style');
     document.documentElement.classList.remove('dark');
   });
 
-  it('disposes the previous router whenever static and dynamic routers are swapped', async () => {
-    const queryClient = createQueryClient();
+  it('stops rendering a revoked route after refreshing permissions in the same session', async () => {
+    window.history.replaceState(null, '', '#/old');
+    useUserStore.setState({ token: 'valid-token' });
+    useAuthStore.getState().setAuthMenuList([{ path: '/old', element: '/home/index' }]);
+    renderRouter();
+    expect(await screen.findByText('home-page')).toBeInTheDocument();
+    act(() => useAuthStore.getState().setAuthMenuList([{ path: '/new', element: '/home/index' }]));
+    expect(await screen.findByText('404')).toBeInTheDocument();
+    expect(screen.queryByText('home-page')).not.toBeInTheDocument();
+  });
 
-    render(
-      <QueryClientProvider client={queryClient}>
-        <AppProvider>
-          <RouterProvider />
-        </AppProvider>
-      </QueryClientProvider>
-    );
+  it('disposes the previous router whenever static and dynamic routers are swapped', async () => {
+    renderRouter();
 
     await waitFor(() => {
       expect(disposeSpies).toHaveLength(1);
@@ -84,7 +85,7 @@ describe('RouterProvider router lifecycle', () => {
     // Login completes -> swaps to dynamic router and disposes old static router
     act(() => {
       useUserStore.setState({ token: 'valid-token' });
-      useAuthStore.getState().setAuthMenuList([{ path: '/home/index', meta: { title: '首页' } }]);
+      useAuthStore.getState().setAuthMenuList([{ path: '/home/index', element: '/home/index', meta: { title: '首页' } }]);
     });
 
     await waitFor(() => {
@@ -111,7 +112,7 @@ describe('RouterProvider router lifecycle', () => {
   it('does not dispose the active router on StrictMode double-invoked effects', async () => {
     const queryClient = createQueryClient();
 
-    render(
+    const { unmount } = render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>
           <AppProvider>
@@ -124,16 +125,17 @@ describe('RouterProvider router lifecycle', () => {
     await waitFor(() => {
       expect(disposeSpies.length).toBeGreaterThanOrEqual(1);
     });
-    expect(disposeSpies.every(spy => spy.mock.calls.length === 0)).toBe(true);
+    expect(disposeSpies.at(-1)).not.toHaveBeenCalled();
+    for (const dispose of disposeSpies.slice(0, -1)) expect(dispose).toHaveBeenCalledOnce();
 
     act(() => {
       useUserStore.setState({ token: 'valid-token' });
-      useAuthStore.getState().setAuthMenuList([{ path: '/home/index', meta: { title: '首页' } }]);
+      useAuthStore.getState().setAuthMenuList([{ path: '/home/index', element: '/home/index', meta: { title: '首页' } }]);
     });
 
-    await waitFor(() => {
-      expect(disposeSpies.filter(spy => spy.mock.calls.length === 1)).toHaveLength(1);
-    });
     expect(await screen.findByText('home-page')).toBeInTheDocument();
+    expect(disposeSpies.at(-1)).not.toHaveBeenCalled();
+    unmount();
+    for (const dispose of disposeSpies) expect(dispose).toHaveBeenCalledOnce();
   });
 });

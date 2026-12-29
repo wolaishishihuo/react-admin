@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect, useLayoutEffect } from 'react';
-import { Navigate, useLoaderData, useLocation, useNavigate } from 'react-router-dom';
+import { matchPath, Navigate, useMatches, useLocation, useNavigate } from 'react-router-dom';
 
 import { HOME_URL, LOGIN_URL, ROUTER_WHITE_LIST } from '@/config';
 import { MetaProps } from '@/routers/interface';
@@ -13,38 +13,31 @@ interface RouterGuardProps {
 
 const RouterGuard = (props: RouterGuardProps) => {
   const { children } = props;
-  const loader = useLoaderData();
+  const match = useMatches().at(-1);
+  const meta = (match?.handle ?? match?.data) as MetaProps | undefined;
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
 
   const token = useUserStore(state => state.token);
-  const authMenuList = useAuthStore(state => state.authMenuList);
+  const flatMenuList = useAuthStore(state => state.flatMenuList);
 
-  // Mount navigate to provide non-React function components or calls in custom React Hook functions
   useLayoutEffect(() => {
     window.$navigate = navigate;
+    return () => {
+      if (window.$navigate === navigate) delete window.$navigate;
+    };
   }, [navigate]);
 
   useEffect(() => {
-    const meta = loader as MetaProps;
-    if (meta) {
-      const title = import.meta.env.VITE_GLOB_APP_TITLE;
-      document.title = meta?.title ? `${meta.title} - ${title}` : title;
-    }
-  }, [loader]);
+    const title = import.meta.env.VITE_GLOB_APP_TITLE;
+    document.title = meta?.title ? `${meta.title} - ${title}` : title;
+  }, [meta?.title]);
 
-  const isWhiteListed = ROUTER_WHITE_LIST.includes(pathname);
-  const isLoginPage = pathname === LOGIN_URL;
-
-  if (!isWhiteListed) {
-    if (token && authMenuList.length > 0 && isLoginPage) {
-      return <Navigate to={HOME_URL} replace />;
-    }
-
-    if (!token && !isLoginPage) {
-      return <Navigate to={LOGIN_URL} replace />;
-    }
-  }
+  if (ROUTER_WHITE_LIST.some(path => matchPath(path, pathname))) return children;
+  const isLogin = !!matchPath(LOGIN_URL, pathname);
+  if (!token && !isLogin) return <Navigate to={LOGIN_URL} replace />;
+  if (token && flatMenuList.length && (isLogin || pathname === '/')) return <Navigate to={HOME_URL} replace />;
 
   return children;
 };

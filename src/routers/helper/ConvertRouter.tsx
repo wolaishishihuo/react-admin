@@ -6,7 +6,6 @@ import LazyComponent from '@/components/Lazy';
 import LayoutIndex from '@/layouts';
 
 import { RouteObjectType } from '../interface';
-import RouterGuard from './RouterGuard';
 
 // Only match route entry files (`**/index.tsx`) so page-private components/configs stay bundled with their page
 const modules = import.meta.glob(['@/views/**/index.tsx', '!@/views/login/**']) as Record<
@@ -25,17 +24,12 @@ export const convertToDynamicRouterFormat = (flatMenuList: RouteObjectType[]) =>
       const modulePath = `/src/views${item.element}.tsx`;
       const loader = modules[modulePath];
       if (loader) {
-        const Component = LazyComponent(lazy(loader));
-        item.element = <RouterGuard>{Component}</RouterGuard>;
+        item.element = LazyComponent(lazy(loader));
       } else {
         if (import.meta.env.DEV) {
           console.warn(`[ConvertRouter] 未找到页面组件：${modulePath}`);
         }
-        item.element = (
-          <RouterGuard>
-            <NotFound />
-          </RouterGuard>
-        );
+        item.element = <NotFound />;
       }
     }
 
