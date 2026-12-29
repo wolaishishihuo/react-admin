@@ -53,8 +53,13 @@ export default defineConfig(({ mode }: ConfigEnv): UserConfig => {
             groups: [
               // 离线完整 Remix Icon 集（~1 MB）长期不变，独立分包避免业务发布使其缓存失效
               { name: 'vendor-icons', test: /node_modules[\\/](@iconify-json|@iconify)[\\/]/, priority: 30 },
-              // 图表引擎保持按图表页懒加载，独立长期缓存
-              { name: 'vendor-echarts', test: /node_modules[\\/](echarts|zrender)[\\/]/, priority: 25 },
+              // tslib 必须随图表引擎初始化，否则引擎会反向依赖注册图表的业务分包。
+              {
+                name: 'vendor-echarts',
+                test: /node_modules[\\/](echarts|zrender)[\\/]/,
+                priority: 25,
+                includeDependenciesRecursively: true
+              },
               // React / Router 运行时内核（严格匹配包边界，不吞入 react-countup 等页面按需库）
               {
                 name: 'vendor-react',
