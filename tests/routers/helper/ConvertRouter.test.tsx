@@ -8,14 +8,14 @@ import { useAuthStore, useUserStore } from '@/stores';
 describe('convertToDynamicRouterFormat', () => {
   afterEach(() => {
     cleanup();
-    useUserStore.getState().setToken('');
+    useUserStore.getState().setTokens('', '');
     useAuthStore.getState().setAuthMenuList([]);
     vi.restoreAllMocks();
   });
 
   it('falls back to NotFound instead of throwing when backend returns an unknown element path', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    useUserStore.getState().setToken('valid-token');
+    useUserStore.getState().setTokens('valid-token', '');
 
     const routes = convertToDynamicRouterFormat([
       {

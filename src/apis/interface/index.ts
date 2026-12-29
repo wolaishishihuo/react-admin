@@ -1,6 +1,6 @@
 // Request response parameters (excluding data)
 export interface Result {
-  code: string;
+  code: number | string;
   msg: string;
 }
 
@@ -29,7 +29,7 @@ export interface ReqLogin {
 }
 
 export interface ResLogin {
-  access_token: string;
+  access_token?: string;
   accessToken?: string;
   refreshToken?: string;
 }

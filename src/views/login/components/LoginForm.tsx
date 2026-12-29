@@ -3,6 +3,7 @@ import md5 from 'md5';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { cancelActiveRequests } from '@/apis/http';
 import type { ReqLogin } from '@/apis/interface';
 import { fetchLogin } from '@/apis/modules/login';
 import { Icon } from '@/components/Icon';
@@ -17,8 +18,7 @@ const LOGIN_LOADING_KEY = 'login-loading';
 const LoginForm = () => {
   const navigate = useNavigate();
   const [form] = Form.useForm<ReqLogin>();
-  const setToken = useUserStore(state => state.setToken);
-  const setRefreshToken = useUserStore(state => state.setRefreshToken);
+  const setTokens = useUserStore(state => state.setTokens);
   const setTabsList = useTabsStore(state => state.setTabsList);
 
   const [loading, setLoading] = useState(false);
@@ -29,16 +29,16 @@ const LoginForm = () => {
       setLoading(true);
       message.open({ key: LOGIN_LOADING_KEY, type: 'loading', content: '登录中...' });
 
-      const data = await fetchLogin({ ...values, password: md5(values.password) });
-      const accessToken = data.access_token || data.accessToken || '';
-      setToken(accessToken);
-      setRefreshToken(data.refreshToken || '');
-
-      // clear last account tabs
+      const { accessToken, refreshToken } = await fetchLogin({ ...values, password: md5(values.password) });
+      if (!accessToken) {
+        message.error('登录响应缺少有效凭证，请重新登录');
+        return;
+      }
+      cancelActiveRequests();
+      setTokens(accessToken, refreshToken);
       setTabsList([]);
 
-      // init permissions
-      await initPermissions(accessToken);
+      if (!(await initPermissions(accessToken))) return;
 
       notification.success({
         title: getTimeState(),

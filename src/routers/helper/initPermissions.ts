@@ -1,55 +1,43 @@
+import http, { clearAuthSession } from '@/apis/http';
 import { fetchGetAuthMenuList } from '@/apis/modules/login';
 import { fetchGetCurrentUser } from '@/apis/modules/user';
 import { notification } from '@/hooks/useMessage';
 import { useAuthStore, useUserStore } from '@/stores';
 
-/** 合并同 token 的并发初始化（如登录页提交与 RouterProvider effect 同时触发） */
-let inFlight: { token: string; promise: Promise<void> } | null = null;
+let inFlight: { token: string; signal: AbortSignal; promise: Promise<boolean> } | null = null;
 
-function resetAuthState() {
-  const { setToken, setRefreshToken, setUserInfo } = useUserStore.getState();
-  const { setAuthMenuList, setAuthButtons } = useAuthStore.getState();
-  setUserInfo({ name: '' });
-  setAuthButtons([]);
-  setAuthMenuList([]);
-  setToken('');
-  setRefreshToken('');
+/** 登录页和路由同时初始化时共用请求。再次登录即使 token 相同，也属于不同会话。 */
+export function initPermissions(token: string): Promise<boolean> {
+  if (!token) return Promise.resolve(false);
+  const signal = http.sessionSignal;
+  if (inFlight?.token === token && inFlight.signal === signal) return inFlight.promise;
+
+  const promise = loadPermissions(token, signal).finally(() => {
+    if (inFlight?.promise === promise) inFlight = null;
+  });
+  inFlight = { token, signal, promise };
+  return promise;
 }
 
-/** 启动期并行拉取当前用户与授权菜单，写入 authStore / userStore */
-export function initPermissions(token: string): Promise<void> {
-  if (!token) return Promise.resolve();
-  if (inFlight?.token === token) return inFlight.promise;
+async function loadPermissions(token: string, signal: AbortSignal) {
+  try {
+    const [currentUser, menuList] = await Promise.all([fetchGetCurrentUser(), fetchGetAuthMenuList()]);
+    if (signal.aborted || useUserStore.getState().token !== token) return false;
 
-  const promise = (async () => {
-    try {
-      const [currentUser, menuList] = await Promise.all([fetchGetCurrentUser(), fetchGetAuthMenuList()]);
-      // 请求在途期间若已退出或切换账号，丢弃过期结果，不污染新会话
-      if (useUserStore.getState().token !== token) return;
-
-      if (!menuList.length) {
-        notification.warning({
-          title: '无权限访问',
-          description: '当前账号无任何菜单权限，请联系系统管理员！'
-        });
-        resetAuthState();
-        return Promise.reject(new Error('No permission'));
-      }
-
-      useUserStore.getState().setUserInfo({ name: currentUser.name ?? '' });
-      useAuthStore.getState().setAuthButtons(currentUser.buttons ?? []);
-      useAuthStore.getState().setAuthMenuList(menuList);
-    } catch (error) {
-      // 仅在仍属于同一会话时清理，避免旧会话失败把新账号 token 清空
-      if (useUserStore.getState().token === token) {
-        resetAuthState();
-      }
-      return Promise.reject(error);
-    } finally {
-      if (inFlight?.token === token) inFlight = null;
+    if (!menuList.length) {
+      notification.warning({
+        title: '无权限访问',
+        description: '当前账号无任何菜单权限，请联系系统管理员！'
+      });
+      throw new Error('No permission');
     }
-  })();
 
-  inFlight = { token, promise };
-  return promise;
+    useUserStore.getState().setUserInfo({ name: currentUser.name ?? '' });
+    useAuthStore.getState().setAuthButtons(currentUser.buttons ?? []);
+    useAuthStore.getState().setAuthMenuList(menuList);
+    return true;
+  } catch (error) {
+    if (!signal.aborted && useUserStore.getState().token === token) clearAuthSession();
+    throw error;
+  }
 }

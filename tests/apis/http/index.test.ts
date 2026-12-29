@@ -1,6 +1,8 @@
 import axios, { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { deferred } from '../../helpers/deferred';
+
 const { mockMessageError } = vi.hoisted(() => ({
   mockMessageError: vi.fn()
 }));
@@ -61,8 +63,6 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
   afterEach(() => {
     http.service.defaults.adapter = originalAdapter;
     http.refreshService.defaults.adapter = originalRefreshAdapter;
-    http.isRefreshing = false;
-    http.refreshTokenQueue = [];
     http.cancelAllRequests();
   });
 
@@ -92,6 +92,133 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
     expect(resB.data).toEqual({ url: '/b', auth: 'Bearer new-token' });
     expect(seenAuthHeaders['/a']).toEqual(['Bearer old-token', 'Bearer new-token']);
     expect(seenAuthHeaders['/b']).toEqual(['Bearer old-token', 'Bearer new-token']);
+  });
+
+  it('replays a late 401 using the completed refresh without starting a second one', async () => {
+    const slow = deferred<void>();
+    const refresh = vi.fn(async (config: InternalAxiosRequestConfig) => makeOk(config, { access_token: 'new-token' }));
+    http.refreshService.defaults.adapter = refresh;
+    http.service.defaults.adapter = async config => {
+      const auth = config.headers.get('Authorization');
+      if (auth === 'Bearer old-token') {
+        if (config.url === '/slow') await slow.promise;
+        throw make401(config);
+      }
+      return makeOk(config, auth);
+    };
+
+    const pending = http.get('/slow');
+    await http.get('/fast');
+    slow.resolve();
+    await expect(pending).resolves.toMatchObject({ data: 'Bearer new-token' });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('binds requests to the account that initiated them even when logout happens in the same tick', async () => {
+    const sent: unknown[] = [];
+    http.service.defaults.adapter = async config => {
+      sent.push(config.headers.get('Authorization'));
+      return makeOk(config, 'ok');
+    };
+    const pending = http.post('/previous/write', {});
+    clearAuthSession();
+    useUserStore.setState({ token: 'new-login', refreshToken: 'new-refresh' });
+    await expect(pending).rejects.toSatisfy(axios.isCancel);
+    expect(sent).not.toContain('Bearer new-login');
+  });
+
+  it('never replays a late response under a different login', async () => {
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => {
+      useUserStore.setState({ token: 'another-login', refreshToken: 'another-refresh' });
+      throw make401(config);
+    });
+    http.service.defaults.adapter = adapter;
+    const refresh = vi.fn(async (config: InternalAxiosRequestConfig) => makeOk(config, { accessToken: 'unexpected' }));
+    http.refreshService.defaults.adapter = refresh;
+
+    await expect(http.get('/previous')).rejects.toSatisfy(axios.isCancel);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(adapter).toHaveBeenCalledOnce();
+    expect(useUserStore.getState().token).toBe('another-login');
+  });
+
+  it('keeps the next session independent of a pending refresh after logout', async () => {
+    const started = deferred<void>();
+    const finish = deferred<void>();
+    http.service.defaults.adapter = async config => {
+      if (config.headers.get('Authorization') !== 'Bearer refreshed-b') throw make401(config);
+      return makeOk(config, 'ok');
+    };
+    http.refreshService.defaults.adapter = async config => {
+      if (JSON.parse(config.data).refreshToken === 'valid-refresh') {
+        started.resolve();
+        await finish.promise;
+        return makeOk(config, { accessToken: 'refreshed-a' });
+      }
+      return makeOk(config, { accessToken: 'refreshed-b' });
+    };
+    const previous = http.get('/previous');
+    await started.promise;
+    clearAuthSession();
+    useUserStore.setState({ token: 'new-login', refreshToken: 'new-refresh' });
+    await expect(http.get('/next')).resolves.toMatchObject({ data: 'ok' });
+    finish.resolve();
+    await expect(previous).rejects.toSatisfy(axios.isCancel);
+    expect(useUserStore.getState().token).toBe('refreshed-b');
+    expect(mockMessageError).not.toHaveBeenCalled();
+  });
+
+  it('does not replay a canceled caller or cancel the shared refresh for other requests', async () => {
+    const controller = new AbortController();
+    const started = deferred<void>();
+    const finish = deferred<void>();
+    const replayed: string[] = [];
+    http.service.defaults.adapter = async config => {
+      if (config.headers.get('Authorization') === 'Bearer old-token') throw make401(config);
+      replayed.push(config.url!);
+      return makeOk(config, 'ok');
+    };
+    http.refreshService.defaults.adapter = async config => {
+      started.resolve();
+      await finish.promise;
+      return makeOk(config, { accessToken: 'current' });
+    };
+    const first = http.get('/canceled', undefined, { signal: controller.signal });
+    const second = http.get('/active');
+    await started.promise;
+    controller.abort();
+    finish.resolve();
+    await expect(first).rejects.toSatisfy(axios.isCancel);
+    await expect(second).resolves.toMatchObject({ data: 'ok' });
+    expect(replayed).toEqual(['/active']);
+    expect(mockMessageError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { code: 200, data: { accessToken: '  ' } },
+    { code: 401, data: { accessToken: 'invalid' } }
+  ])('rejects invalid refresh responses without replaying the request: %j', async data => {
+    const send = vi.fn(async (config: InternalAxiosRequestConfig) => {
+      throw make401(config);
+    });
+    http.service.defaults.adapter = send;
+    http.refreshService.defaults.adapter = async config => ({ ...makeOk(config, null), data });
+    await expect(http.get('/expired')).rejects.toThrow('Refresh token failed');
+    expect(send).toHaveBeenCalledOnce();
+    expect(useUserStore.getState().token).toBe('');
+    expect(navigateSpy).toHaveBeenCalledOnce();
+  });
+
+  it('logs out on a repeated 401 without entering a refresh loop', async () => {
+    const refresh = vi.fn(async (config: InternalAxiosRequestConfig) => makeOk(config, { accessToken: 'new-token' }));
+    http.refreshService.defaults.adapter = refresh;
+    http.service.defaults.adapter = async config => {
+      throw make401(config);
+    };
+    await expect(http.get('/denied')).rejects.toThrow('Unauthorized');
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(navigateSpy).toHaveBeenCalledOnce();
+    expect(useUserStore.getState().token).toBe('');
   });
 
   it('rejects queued 401 requests without re-sending empty-token requests when refresh fails', async () => {

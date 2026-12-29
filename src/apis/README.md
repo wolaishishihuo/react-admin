@@ -18,7 +18,7 @@ src/apis/modules/<module>/
 - **路径与适配**：`urls.ts` 路径相对 `VITE_API_URL`，动态路径用函数生成，不在页面拼 URL。`api.ts` 解包普通 JSON 响应的 `.data`，对外统一暴露 camelCase；后端字段映射与提交反向适配集中在该层，不让组件兼容两套字段。
 - **按需建文件**：仅直接 `await fetchXxx`（如 ProTable 列表、一次性命令）的模块不补 `keys.ts` / `hooks.ts`；仅有 mutation 的 `hooks.ts` 不必补 `keys.ts`；纯本地 mock 模块不编造不存在的 URL 或未消费的 hooks。
 - **导出与依赖**：统一 named export；模块内部文件互相引用时直连对应文件，不从同目录 `index.ts` 回引以避免循环依赖。
-- **历史兼容边界**：登录 / 续签兼容 `access_token` 与 `accessToken` 的逻辑只保留在既有认证代码，不扩散到新接口。
+- **历史兼容边界**：登录和续签在 `modules/login/tokens.ts` 兼容 `access_token` 与 `accessToken`。页面只使用规范化后的 `accessToken`，缺失或空白凭证按失败处理。
 - **类型放置**：请求 / 响应类型放 `src/apis/interface/`，新增类型统一 `Req` / `Res` 前缀，可按领域分文件。
 
 ## 2. HTTP 层与错误处理
@@ -35,6 +35,7 @@ src/apis/modules/<module>/
 - 调用侧**不要重复 toast HTTP 层已提示的错误**；`catch` 仅用于恢复状态或业务控制，需向上传递的失败继续抛出，不伪装成成功或空数组。
 - 业务校验提示与操作成功提示由调用侧负责，统一从 `@/hooks/useMessage` 导入 `message` / `notification` / `modal`（禁用 antd 静态调用）。
 - **认证 / 退出 / 切号闭环**：统一经 `cancelActiveRequests` / `clearAuthSession`（`@/apis/http`）中止在途请求并清空凭证、用户信息、权限与标签页；Query 缓存在受保护路由随 `token` 清空完成卸载后，由 `src/routers/index.tsx` 的 `RouterProvider` 统一 `clear()`，严禁在受保护页面卸载前清空缓存触发活跃 `useQuery` 重发导致 401。
+- 登录、续签和退出通过 `userStore.setTokens` 一次写入两项凭证。权限初始化同时检查 token 和当前会话的取消信号，避免同一 token 再次登录时复用旧请求。
 
 ## 3. TanStack Query 约定
 

@@ -1,6 +1,7 @@
 import axios, { AxiosError, AxiosInstance, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 
-import { ResultData } from '@/apis/interface';
+import type { ResLogin, ResultData } from '@/apis/interface';
+import { readTokens } from '@/apis/modules/login/tokens';
 import { LOGIN_URLS } from '@/apis/modules/login/urls';
 import { queryClient } from '@/apis/query';
 import { showFullScreenLoading, tryHideFullScreenLoading } from '@/components/Loading/fullScreen';
@@ -34,11 +35,6 @@ declare module 'axios' {
     /** 401 时是否跳过自动续签与强制登出（如登出或登录接口自身） */
     skipAuthRefresh?: boolean;
   }
-}
-
-interface RefreshQueueItem {
-  resolve: (token: string) => void;
-  reject: (error: unknown) => void;
 }
 
 const config = {
@@ -109,9 +105,13 @@ class RequestHttp {
   service: AxiosInstance;
   /** 刷新接口单独实例，避免 401 再次走进续签 */
   refreshService: AxiosInstance;
-  public isRefreshing = false;
-  public refreshTokenQueue: RefreshQueueItem[] = [];
+  private refreshing?: Promise<void>;
+  private lastRefreshedToken?: string;
   private abortController = new AbortController();
+
+  get sessionSignal() {
+    return this.abortController.signal;
+  }
 
   public constructor(axiosConfig: AxiosRequestConfig) {
     this.service = axios.create(axiosConfig);
@@ -120,13 +120,13 @@ class RequestHttp {
     this.service.interceptors.request.use(
       (requestConfig: InternalAxiosRequestConfig) => {
         if (requestConfig.loading) showFullScreenLoading();
-        requestConfig.signal = mergeAbortSignals(this.abortController.signal, requestConfig.signal);
-        if (requestConfig.headers && typeof requestConfig.headers.set === 'function') {
-          requestConfig.headers.set('Authorization', formatToken(useUserStore.getState().token));
-        }
+        requestConfig.signal = mergeAbortSignals(this.sessionSignal, requestConfig.signal);
+        requestConfig.headers.set('Authorization', formatToken(useUserStore.getState().token));
         return requestConfig;
       },
-      (error: AxiosError) => Promise.reject(error)
+      undefined,
+      // 立即绑定发起请求时的会话，不能等到下一次微任务才读取凭证。
+      { synchronous: true }
     );
 
     this.service.interceptors.response.use(
@@ -178,79 +178,55 @@ class RequestHttp {
   cancelAllRequests() {
     this.abortController.abort();
     this.abortController = new AbortController();
+    this.refreshing = undefined;
+    this.lastRefreshedToken = undefined;
   }
 
-  private async doRefreshToken(signal?: AbortSignal) {
-    const refreshToken = useUserStore.getState().refreshToken;
-    if (!refreshToken) {
-      throw new Error('Missing refresh token');
-    }
-    const resp = await this.refreshService.post(LOGIN_URLS.REFRESH, { refreshToken }, { signal });
-    const payload = resp.data?.data ?? {};
-    const newToken = payload.accessToken || payload.access_token;
-    if (!newToken) {
-      throw new Error('Refresh token failed');
-    }
-    useUserStore.getState().setToken(newToken);
-    if (payload.refreshToken) {
-      useUserStore.getState().setRefreshToken(payload.refreshToken);
-    }
-    return newToken as string;
-  }
+  private async refreshAccessToken() {
+    const { token, refreshToken } = useUserStore.getState();
+    const signal = this.sessionSignal;
+    try {
+      const { data } = await this.refreshService.post<ResultData<ResLogin>>(LOGIN_URLS.REFRESH, { refreshToken }, { signal });
+      if (signal.aborted || useUserStore.getState().token !== token) throw new axios.CanceledError('Session changed');
 
-  /**
-   * HTTP 401：刷新 access token，并发请求排队后重放。
-   * `__isRetryRequest` 只约束「这一次续签后的重放」，防止刷新死循环。
-   */
-  private async handleHttpUnauthorized(error: AxiosError, reqConfig?: AxiosRequestConfig) {
-    if (!reqConfig || !enableRefreshToken || reqConfig.__isRetryRequest || !useUserStore.getState().refreshToken) {
-      if (clearAuthSession()) {
+      const next = readTokens(data?.data);
+      if (!next.accessToken || (data?.code != null && Number(data.code) !== ResultEnum.SUCCESS)) {
+        throw new Error('Refresh token failed');
+      }
+      this.lastRefreshedToken = next.accessToken;
+      useUserStore.getState().setTokens(next.accessToken, next.refreshToken || refreshToken);
+    } catch (error) {
+      if (!signal.aborted && !axios.isCancel(error) && useUserStore.getState().token === token && clearAuthSession()) {
         message.error('登录失效！请您重新登录');
       }
       throw error;
-    }
-
-    if (this.isRefreshing) {
-      return new Promise((resolve, reject) => {
-        this.refreshTokenQueue.push({
-          resolve: (newToken: string) => {
-            if (reqConfig.headers) {
-              reqConfig.headers.Authorization = formatToken(newToken);
-            }
-            reqConfig.__isRetryRequest = true;
-            resolve(this.service.request(reqConfig));
-          },
-          reject
-        });
-      });
-    }
-
-    this.isRefreshing = true;
-    reqConfig.__isRetryRequest = true;
-    const refreshSignal = this.abortController.signal;
-
-    try {
-      const newToken = await this.doRefreshToken(refreshSignal);
-      const queue = this.refreshTokenQueue;
-      this.refreshTokenQueue = [];
-      queue.forEach(item => item.resolve(newToken));
-      if (reqConfig.headers) {
-        reqConfig.headers.Authorization = formatToken(newToken);
-      }
-      return this.service.request(reqConfig);
-    } catch (refreshError) {
-      const queue = this.refreshTokenQueue;
-      this.refreshTokenQueue = [];
-      queue.forEach(item => item.reject(refreshError));
-      if (!axios.isCancel(refreshError)) {
-        if (clearAuthSession()) {
-          message.error('登录失效！请您重新登录');
-        }
-      }
-      throw refreshError;
     } finally {
-      this.isRefreshing = false;
+      // 旧会话异步结束时，新会话可能已开始自己的续签。
+      if (!signal.aborted) this.refreshing = undefined;
     }
+  }
+
+  private async handleHttpUnauthorized(error: AxiosError, reqConfig?: InternalAxiosRequestConfig) {
+    const { token, refreshToken } = useUserStore.getState();
+    const stale = reqConfig && reqConfig.headers.get('Authorization') !== formatToken(token);
+    // 只有本会话续签引起的凭证变化允许重放，切号或已取消的请求直接丢弃。
+    if (reqConfig?.signal?.aborted || (stale && (token !== this.lastRefreshedToken || reqConfig.__isRetryRequest))) {
+      throw new axios.CanceledError('Session changed');
+    }
+
+    if (!reqConfig || !enableRefreshToken || reqConfig.__isRetryRequest || !refreshToken) {
+      if (clearAuthSession()) message.error('登录失效！请您重新登录');
+      throw error;
+    }
+
+    // 迟到的 401 可直接使用已续签的 token。其他并发请求共享同一个续签结果。
+    if (!stale) this.refreshing ??= this.refreshAccessToken();
+    if (this.refreshing) await this.refreshing;
+    if (reqConfig.signal?.aborted || useUserStore.getState().token !== this.lastRefreshedToken) {
+      throw new axios.CanceledError('Session changed');
+    }
+    reqConfig.__isRetryRequest = true;
+    return this.service.request(reqConfig);
   }
 
   get<T>(url: string, params?: object, axiosConfig: AxiosRequestConfig = {}): Promise<ResultData<T>> {
@@ -294,8 +270,7 @@ export function clearAuthSession(): boolean {
 
   cancelActiveRequests();
 
-  userState.setToken('');
-  userState.setRefreshToken('');
+  userState.setTokens('', '');
   userState.setUserInfo({ name: '' });
   authState.setAuthMenuList([]);
   authState.setAuthButtons([]);

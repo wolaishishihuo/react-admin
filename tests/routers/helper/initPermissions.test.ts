@@ -20,24 +20,17 @@ vi.mock('@/hooks/useMessage', () => ({
   }
 }));
 
+import { clearAuthSession } from '@/apis/http';
 import { initPermissions } from '@/routers/helper/initPermissions';
-import { useAuthStore, useUserStore } from '@/stores';
+import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
+import { deferred } from '../../helpers/deferred';
 
 describe('initPermissions', () => {
   afterEach(() => {
     useUserStore.setState({ token: '', refreshToken: '', userInfo: { name: '' } });
     useAuthStore.setState({ authMenuList: [], showMenuList: [], flatMenuList: [], authButtons: [] });
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   it('stores all returned backend menus without hardcoded template whitelist filtering', async () => {
@@ -60,13 +53,30 @@ describe('initPermissions', () => {
     mockGetAuthMenuList.mockResolvedValueOnce([]);
 
     useUserStore.setState({ token: 'token-empty', refreshToken: 'refresh-empty' });
+    useTabsStore.setState({ tabsList: [{ title: '旧标签', path: '/other', icon: '', closable: true }] });
     await expect(initPermissions('token-empty')).rejects.toThrow('No permission');
 
     expect(mockNotifyWarning).toHaveBeenCalledOnce();
+    expect(useTabsStore.getState().tabsList).toEqual([]);
     expect(useUserStore.getState().token).toBe('');
     expect(useUserStore.getState().userInfo.name).toBe('');
     expect(useAuthStore.getState().authButtons).toEqual([]);
     expect(useAuthStore.getState().authMenuList).toEqual([]);
+  });
+
+  it('does not reuse permission requests across logins with the same token', async () => {
+    const stale = deferred<{ name: string; buttons: string[] }>();
+    mockGetCurrentUser.mockReturnValueOnce(stale.promise).mockResolvedValueOnce({ name: 'current', buttons: [] });
+    mockGetAuthMenuList.mockResolvedValue([{ path: '/home/index' }]);
+    useUserStore.setState({ token: 'reused' });
+    const previous = initPermissions('reused');
+    clearAuthSession();
+    useUserStore.setState({ token: 'reused' });
+    const current = initPermissions('reused');
+    stale.resolve({ name: 'previous', buttons: ['stale'] });
+    await expect(Promise.all([previous, current])).resolves.toEqual([false, true]);
+    expect(useUserStore.getState().userInfo.name).toBe('current');
+    expect(useAuthStore.getState().authButtons).toEqual([]);
   });
 
   it('discards stale permission responses when account switches mid-flight', async () => {

@@ -64,9 +64,8 @@ export interface UserState {
 }
 
 export interface UserAction {
-  setToken: (token: UserState['token']) => void;
-  setRefreshToken: (refreshToken: UserState['refreshToken']) => void;
-  setUserInfo: (token: UserState['userInfo']) => void;
+  setTokens: (token: string, refreshToken: string) => void;
+  setUserInfo: (userInfo: UserState['userInfo']) => void;
 }
 
 /* AuthState */
