@@ -1,108 +1,56 @@
-import { useDebounce } from 'ahooks';
-import { Empty, Input, type InputRef, Modal } from 'antd';
-import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Empty, Input, Modal } from 'antd';
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { Icon } from '@/components/Icon';
-import type { RouteObjectType } from '@/routers/interface';
+import { useMenuNavigation } from '@/layouts/useMenuNavigation';
+import type { NavigationItem } from '@/routers/interface';
 import { useAuthStore } from '@/stores';
+import { getFlatMenuList } from '@/utils';
 
 const IS_MAC = typeof navigator !== 'undefined' && /mac/i.test(navigator.userAgent);
 
 const SearchMenu = () => {
-  const navigate = useNavigate();
-
-  const flatMenuList = useAuthStore(state => state.flatMenuList);
-
-  const inputRef = useRef<InputRef>(null);
+  const openMenu = useMenuNavigation();
+  const menus = useAuthStore(state => state.showMenuList);
   const menuListRef = useRef<HTMLDivElement>(null);
-
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedPath, setSelectedPath] = useState('');
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [searchValue, setSearchValue] = useState('');
 
-  const debouncedSearchValue = useDebounce(searchValue, { wait: 300 });
-
-  // 供 keydown 订阅使用，避免输入防抖前每次按键都重建数组并重绑事件监听
-  const searchList = useMemo(() => {
-    const keyword = debouncedSearchValue.toLowerCase();
-    return keyword
-      ? flatMenuList.filter(
-          item =>
-            (item.path!.toLowerCase().includes(keyword) || item.meta!.title!.toLowerCase().includes(keyword)) &&
-            !item.meta?.isHide
-        )
-      : [];
-  }, [debouncedSearchValue, flatMenuList]);
-
-  const activePath = searchList.some(item => item.path === selectedPath) ? selectedPath : (searchList[0]?.path ?? '');
-
-  function showModal() {
-    setIsModalOpen(true);
-  }
+  const keyword = searchValue.trim().toLowerCase();
+  const searchList = keyword
+    ? getFlatMenuList(menus).filter(
+        item => item.path.toLowerCase().includes(keyword) || item.meta.title.toLowerCase().includes(keyword)
+      )
+    : [];
+  const activeIndex = selectedIndex < searchList.length ? selectedIndex : 0;
 
   function closeModal() {
     setIsModalOpen(false);
+    setSearchValue('');
+    setSelectedIndex(0);
   }
 
-  function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
-    setSearchValue(event.target.value);
-  }
-
-  function selectMenuItem(menu?: RouteObjectType) {
-    if (!menu) return;
-    if (menu.meta?.isLink) {
-      window.open(menu.meta.isLink, '_blank', 'noopener,noreferrer');
-      closeModal();
-      return;
-    }
-    navigate(menu.path!);
+  function selectMenuItem(item: NavigationItem) {
+    openMenu(item);
     closeModal();
   }
 
-  useEffect(() => {
-    if (!isModalOpen) return;
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-        event.preventDefault();
-        const { length } = searchList;
-        if (length === 0) return;
-        const direction = event.key === 'ArrowUp' ? -1 : 1;
-        const index = searchList.findIndex(item => item.path === activePath);
-        const newIndex = (index + direction + length) % length;
-        setSelectedPath(searchList[newIndex].path!);
-        if (menuListRef.current?.firstElementChild) {
-          const menuItemHeight = menuListRef.current.firstElementChild.clientHeight + 12 || 0;
-          menuListRef.current.scrollTop = newIndex * menuItemHeight;
-        }
-      } else if (event.key === 'Enter') {
-        event.preventDefault();
-        const menu = searchList.find(item => item.path === activePath);
-        if (!menu) return;
-        if (menu.meta?.isLink) {
-          window.open(menu.meta.isLink, '_blank', 'noopener,noreferrer');
-          setIsModalOpen(false);
-          return;
-        }
-        navigate(menu.path!);
-        setIsModalOpen(false);
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isModalOpen, searchList, activePath, navigate]);
-
-  useEffect(() => {
-    if (!isModalOpen) {
-      setSearchValue('');
-      setSelectedPath('');
+  function handleKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    // 输入法选词时，方向键和回车留给输入法处理。
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || !searchList.length) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      selectMenuItem(searchList[activeIndex]);
       return;
     }
-    const timer = window.setTimeout(() => inputRef.current?.focus({ cursor: 'start' }), 10);
-    return () => window.clearTimeout(timer);
-  }, [isModalOpen]);
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const direction = event.key === 'ArrowUp' ? -1 : 1;
+    const next = (activeIndex + direction + searchList.length) % searchList.length;
+    setSelectedIndex(next);
+    menuListRef.current?.children[next]?.scrollIntoView?.({ block: 'nearest' });
+  }
 
   useEffect(() => {
     function onShortcut(event: KeyboardEvent) {
@@ -120,7 +68,7 @@ const SearchMenu = () => {
     <>
       <div
         className='text-13px text-content-pale px-10px border border-line-box rounded-[8px] border-solid flex gap-8px h-36px w-160px cursor-pointer transition-colors items-center box-border hover:border-primary max-md:hidden'
-        onClick={showModal}
+        onClick={() => setIsModalOpen(true)}
       >
         <Icon className='text-16px text-icon' icon='ri:search-line' />
         <span className='flex-1'>搜索</span>
@@ -128,27 +76,39 @@ const SearchMenu = () => {
           {IS_MAC ? '⌘ K' : 'Ctrl K'}
         </span>
       </div>
-      <Modal className='search-modal' width={600} footer={null} closable={false} open={isModalOpen} onCancel={closeModal}>
+      <Modal
+        className='search-modal'
+        width={600}
+        footer={null}
+        closable={false}
+        open={isModalOpen}
+        onCancel={closeModal}
+        destroyOnHidden
+      >
         <Input
-          ref={inputRef}
+          autoFocus
           placeholder='菜单搜索：支持菜单名称、路径'
           size='large'
           prefix={<Icon className='text-18px' icon='ri:search-line' />}
           allowClear={true}
           value={searchValue}
-          onChange={handleInputChange}
+          onKeyDown={handleKeyDown}
+          onChange={event => {
+            setSearchValue(event.target.value);
+            setSelectedIndex(0);
+          }}
         />
         {searchList.length ? (
           <div className='menu-list' ref={menuListRef}>
-            {searchList.map(item => (
+            {searchList.map((item, index) => (
               <div
                 key={item.path}
-                className={`menu-item${item.path === activePath ? ' menu-active' : ''}`}
-                onMouseEnter={() => setSelectedPath(item.path!)}
+                className={`menu-item${index === activeIndex ? ' menu-active' : ''}`}
+                onMouseMove={() => setSelectedIndex(index)}
                 onClick={() => selectMenuItem(item)}
               >
-                <Icon className='menu-icon' icon={item.meta!.icon!} />
-                <span className='menu-title'>{item.meta?.title}</span>
+                {item.meta.icon && <Icon className='menu-icon' icon={item.meta.icon} />}
+                <span className='menu-title'>{item.meta.title}</span>
                 <Icon className='menu-enter' icon='ri:corner-down-left-line' />
               </div>
             ))}
