@@ -8,7 +8,8 @@ import { showFullScreenLoading, tryHideFullScreenLoading } from '@/components/Lo
 import { enableRefreshToken, LOGIN_URL } from '@/config';
 import { ResultEnum } from '@/constants';
 import { message } from '@/hooks/useMessage';
-import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
+import { getCurrentRoute } from '@/routers/helper/location';
+import { useAuthStore, useGlobalStore, useTabsStore, useUserStore } from '@/stores';
 
 import { checkStatus } from './helper/checkStatus';
 
@@ -196,7 +197,7 @@ class RequestHttp {
       this.lastRefreshedToken = next.accessToken;
       useUserStore.getState().setTokens(next.accessToken, next.refreshToken || refreshToken);
     } catch (error) {
-      if (!signal.aborted && !axios.isCancel(error) && useUserStore.getState().token === token && clearAuthSession()) {
+      if (!signal.aborted && !axios.isCancel(error) && useUserStore.getState().token === token && clearAuthSession('expired')) {
         message.error('登录失效！请您重新登录');
       }
       throw error;
@@ -215,7 +216,7 @@ class RequestHttp {
     }
 
     if (!reqConfig || !enableRefreshToken || reqConfig.__isRetryRequest || !refreshToken) {
-      if (clearAuthSession()) message.error('登录失效！请您重新登录');
+      if (clearAuthSession('expired')) message.error('登录失效！请您重新登录');
       throw error;
     }
 
@@ -259,7 +260,7 @@ export function cancelActiveRequests() {
  * Query 缓存在受保护路由随 token 清空完成卸载后，由 RouterProvider 统一 clear，
  * 避免在页面卸载前清空缓存触发活跃 useQuery 立即重发导致 401。
  */
-export function clearAuthSession(): boolean {
+export function clearAuthSession(reason: 'logout' | 'expired' = 'logout'): boolean {
   const userState = useUserStore.getState();
   const authState = useAuthStore.getState();
   const hasSession = Boolean(
@@ -276,7 +277,9 @@ export function clearAuthSession(): boolean {
   authState.setAuthButtons([]);
   useTabsStore.getState().setTabsList([]);
 
-  window.$navigate?.(LOGIN_URL, { replace: true });
+  useGlobalStore.getState().setGlobalState('maximize', false);
+  const from = reason === 'expired' ? getCurrentRoute() : undefined;
+  window.$navigate?.(LOGIN_URL, { replace: true, state: from && from !== '/' ? { from } : undefined });
   return true;
 }
 

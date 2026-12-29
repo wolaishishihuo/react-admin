@@ -1,22 +1,23 @@
 import { Breadcrumb } from 'antd';
 import type { ItemType } from 'antd/es/breadcrumb/Breadcrumb';
 import { Link, useLocation, useMatches } from 'react-router-dom';
+import { useShallow } from 'zustand/react/shallow';
 
 import { HOME_URL } from '@/config';
+import { resolveMenuPage } from '@/routers/helper/menuRoutes';
 import type { MetaProps, RouteObjectType } from '@/routers/interface';
 import { useAuthStore, useGlobalStore } from '@/stores';
-import { findMenuBranch } from '@/utils';
+import { findMenuBranch, getFlatMenuList } from '@/utils';
 
 function renderTitle(item: RouteObjectType, isLink: boolean) {
   const title = item.meta?.title;
   return isLink ? <Link to={item.path!}>{title}</Link> : title;
 }
 
-function buildBreadcrumbItems(source: RouteObjectType[]): ItemType[] {
+function buildBreadcrumbItems(source: RouteObjectType[], showHome: boolean): ItemType[] {
   const breadcrumbList = [...source];
 
-  // You don’t need breadcrumbs on the home page, you can delete the following judgments
-  if (breadcrumbList[0]?.path !== HOME_URL) {
+  if (showHome && breadcrumbList[0]?.path !== HOME_URL) {
     breadcrumbList.unshift({ path: HOME_URL, meta: { title: '首页' } });
   }
 
@@ -49,16 +50,19 @@ function buildBreadcrumbItems(source: RouteObjectType[]): ItemType[] {
 const BreadcrumbNav = () => {
   const matches = useMatches();
   const { pathname } = useLocation();
-  const authMenuList = useAuthStore(state => state.authMenuList);
+  const { authMenuList, showMenuList } = useAuthStore(
+    useShallow(state => ({ authMenuList: state.authMenuList, showMenuList: state.showMenuList }))
+  );
   const breadcrumb = useGlobalStore(state => state.breadcrumb);
 
   if (!breadcrumb) return null;
 
   const meta = matches[matches.length - 1]?.data as MetaProps | undefined;
+  const showHome = !!resolveMenuPage(getFlatMenuList(showMenuList), HOME_URL);
   const pathBranch = findMenuBranch(authMenuList, pathname);
   const isExactMatch = pathBranch.at(-1)?.path === pathname;
   const branch = isExactMatch ? pathBranch : meta?.activeMenu ? findMenuBranch(authMenuList, meta.activeMenu) : pathBranch;
-  const items = branch.length ? buildBreadcrumbItems(branch) : [];
+  const items = branch.length ? buildBreadcrumbItems(branch, showHome) : [];
 
   return <Breadcrumb items={items} />;
 };

@@ -1,13 +1,11 @@
 import { Button, Form, Input } from 'antd';
 import md5 from 'md5';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { cancelActiveRequests } from '@/apis/http';
 import type { ReqLogin } from '@/apis/interface';
 import { fetchLogin } from '@/apis/modules/login';
 import { Icon } from '@/components/Icon';
-import { HOME_URL } from '@/config';
 import { message, notification } from '@/hooks/useMessage';
 import { initPermissions } from '@/routers/helper/initPermissions';
 import { useTabsStore, useUserStore } from '@/stores';
@@ -16,7 +14,6 @@ import { getTimeState } from '@/utils';
 const LOGIN_LOADING_KEY = 'login-loading';
 
 const LoginForm = () => {
-  const navigate = useNavigate();
   const [form] = Form.useForm<ReqLogin>();
   const setTokens = useUserStore(state => state.setTokens);
   const setTabsList = useTabsStore(state => state.setTabsList);
@@ -45,8 +42,6 @@ const LoginForm = () => {
         description: `欢迎登录 ${import.meta.env.VITE_GLOB_APP_TITLE}`,
         icon: <Icon icon='ri:checkbox-circle-fill' className='text-success' />
       });
-
-      navigate(HOME_URL);
     } catch (error) {
       // HTTP 层与 initPermissions 已提示业务错误；开发期保留日志便于排查代码异常
       if (import.meta.env.DEV) console.error(error);

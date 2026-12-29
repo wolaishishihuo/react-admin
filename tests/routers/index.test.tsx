@@ -34,6 +34,7 @@ vi.mock('@/routers/helper/initPermissions', () => ({
 
 vi.mock('@/views/login/index', () => ({ default: () => <div>login-page</div> }));
 
+import { clearAuthSession } from '@/apis/http';
 import { createQueryClient } from '@/apis/query';
 import RouterProvider from '@/routers';
 import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
@@ -61,6 +62,36 @@ describe('RouterProvider router lifecycle', () => {
     cleanup();
     document.documentElement.removeAttribute('style');
     document.documentElement.classList.remove('dark');
+  });
+
+  it.each(['/LOGIN/', '/home/index'])(
+    'uses the accessible landing page from %s even if the home redirect is broken',
+    async path => {
+      window.history.replaceState(null, '', '#' + path);
+      useUserStore.setState({ token: 'valid-token' });
+      useAuthStore.getState().setAuthMenuList([
+        { path: '/home/index', redirect: '/removed' },
+        { path: '/allowed', element: '/home/index' }
+      ]);
+      renderRouter();
+      expect(await screen.findByText('home-page')).toBeInTheDocument();
+      expect(window.location.hash).toBe('#/allowed');
+    }
+  );
+
+  it.each(['logout', 'expired'] as const)('retains a deep link only on expiry when swapping routers after %s', async reason => {
+    const from = '/home/index?report=1#detail';
+    window.history.replaceState(null, '', '#' + from);
+    useUserStore.setState({ token: 'valid-token' });
+    useAuthStore.getState().setAuthMenuList([{ path: '/home/index', element: '/home/index' }]);
+    renderRouter();
+    expect(await screen.findByText('home-page')).toBeInTheDocument();
+    act(() => {
+      clearAuthSession(reason);
+    });
+    expect(await screen.findByText('login-page')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/login');
+    expect(window.history.state?.usr?.from).toBe(reason === 'expired' ? from : undefined);
   });
 
   it('stops rendering a revoked route after refreshing permissions in the same session', async () => {

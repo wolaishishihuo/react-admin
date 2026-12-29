@@ -16,7 +16,7 @@ vi.mock('@/hooks/useMessage', () => ({
 import http, { clearAuthSession } from '@/apis/http';
 import { LOGIN_URL } from '@/config';
 import { ResultEnum } from '@/constants';
-import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
+import { useAuthStore, useGlobalStore, useTabsStore, useUserStore } from '@/stores';
 
 function make401(config: InternalAxiosRequestConfig) {
   return new AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config, undefined, {
@@ -61,9 +61,29 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
+    window.history.replaceState(null, '', '/');
+    delete window.$navigate;
     http.service.defaults.adapter = originalAdapter;
     http.refreshService.defaults.adapter = originalRefreshAdapter;
     http.cancelAllRequests();
+  });
+
+  it.each(['hash', 'history'])('restores the %s address only for expired sessions', async mode => {
+    vi.stubEnv('VITE_ROUTER_MODE', mode);
+    const from = '/system/accountManage?id=42#profile';
+    window.history.replaceState(null, '', mode === 'hash' ? '/#' + from : from);
+    useUserStore.setState({ refreshToken: '' });
+    useGlobalStore.setState({ maximize: true });
+    http.service.defaults.adapter = async config => {
+      throw make401(config);
+    };
+    await expect(http.get('/protected')).rejects.toThrow();
+    expect(navigateSpy).toHaveBeenCalledWith(LOGIN_URL, { replace: true, state: { from } });
+    expect(useGlobalStore.getState().maximize).toBe(false);
+    useUserStore.setState({ token: 'next-token' });
+    clearAuthSession();
+    expect(navigateSpy).toHaveBeenLastCalledWith(LOGIN_URL, { replace: true });
   });
 
   it('refreshes token once for concurrent 401 requests and replays them with the new token', async () => {

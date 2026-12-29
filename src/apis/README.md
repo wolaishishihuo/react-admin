@@ -36,6 +36,7 @@ src/apis/modules/<module>/
 - 业务校验提示与操作成功提示由调用侧负责，统一从 `@/hooks/useMessage` 导入 `message` / `notification` / `modal`（禁用 antd 静态调用）。
 - **认证 / 退出 / 切号闭环**：统一经 `cancelActiveRequests` / `clearAuthSession`（`@/apis/http`）中止在途请求并清空凭证、用户信息、权限与标签页；Query 缓存在受保护路由随 `token` 清空完成卸载后，由 `src/routers/index.tsx` 的 `RouterProvider` 统一 `clear()`，严禁在受保护页面卸载前清空缓存触发活跃 `useQuery` 重发导致 401。
 - 登录、续签和退出通过 `userStore.setTokens` 一次写入两项凭证。权限初始化同时检查 token 和当前会话的取消信号，避免同一 token 再次登录时复用旧请求。
+- 主动退出调用 `clearAuthSession()`，会话失效调用 `clearAuthSession('expired')`。仅未登录访问和会话失效保留原地址，登录后由路由守卫按新权限校验并恢复。
 
 ## 3. TanStack Query 约定
 

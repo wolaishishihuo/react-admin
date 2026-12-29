@@ -42,6 +42,7 @@ const LayoutMain = (props: LayoutMainProps) => {
   useEffect(() => {
     const root = document.getElementById('root') as HTMLElement;
     root.classList.toggle('main-maximize', maximize);
+    return () => root.classList.remove('main-maximize');
   }, [maximize]);
 
   return (

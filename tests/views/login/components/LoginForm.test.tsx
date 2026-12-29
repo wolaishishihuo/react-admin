@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import http from '@/apis/http';
 import { HOME_URL, LOGIN_URL } from '@/config';
+import RouterGuard from '@/routers/helper/RouterGuard';
 import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
 import LoginForm from '@/views/login/components/LoginForm';
 
@@ -28,7 +29,7 @@ afterEach(() => {
   http.service.defaults.adapter = originalAdapter;
 });
 
-function submitLogin(response: unknown) {
+function submitLogin(response: unknown, from?: string) {
   http.service.defaults.adapter = async config => ({
     config,
     status: 200,
@@ -38,10 +39,18 @@ function submitLogin(response: unknown) {
   });
   const router = createMemoryRouter(
     [
-      { path: LOGIN_URL, element: <LoginForm /> },
+      {
+        path: LOGIN_URL,
+        element: (
+          <RouterGuard>
+            <LoginForm />
+          </RouterGuard>
+        )
+      },
+      { path: '/system/accountManage', element: <div>账号管理</div> },
       { path: HOME_URL, element: <div>首页</div> }
     ],
-    { initialEntries: [LOGIN_URL] }
+    { initialEntries: [{ pathname: LOGIN_URL, state: { from } }] }
   );
   render(<RouterProvider router={router} />);
   fireEvent.change(screen.getByPlaceholderText(/用户名/), { target: { value: 'example' } });
@@ -51,6 +60,14 @@ function submitLogin(response: unknown) {
 }
 
 describe('LoginForm', () => {
+  it('replaces login with the original authorized page after permissions load', async () => {
+    const router = submitLogin({ code: 200, data: { accessToken: 'token' } }, '/system/accountManage?id=42#profile');
+    expect(await screen.findByText('账号管理')).toBeInTheDocument();
+    expect(router.state.location).toMatchObject({ pathname: '/system/accountManage', search: '?id=42', hash: '#profile' });
+    expect(router.state.historyAction).toBe('REPLACE');
+    router.dispose();
+  });
+
   it.each([
     null,
     { code: 200, data: null },
