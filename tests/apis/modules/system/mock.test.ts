@@ -12,6 +12,13 @@ describe('system mock store', () => {
   });
 
   describe('accounts', () => {
+    it('rejects edits and status changes to an account that has already been deleted', () => {
+      const account = mock.getAccounts().find(item => item.username === 'tom')!;
+      mock.deleteAccount(account.id);
+      expect(() => mock.updateAccount(account)).toThrow('账号已不存在');
+      expect(() => mock.updateAccount({ id: account.id, status: 1 })).toThrow('账号已不存在');
+    });
+
     it('seeds builtin admin and user accounts', () => {
       expect(mock.getAccounts().map(item => item.username)).toEqual(['admin', 'user', 'guest', 'linda', 'tom']);
     });
@@ -42,9 +49,42 @@ describe('system mock store', () => {
       mock.deleteAccount('5');
       expect(mock.getAccounts().some(item => item.id === '5')).toBe(false);
     });
+
+    it('normalizes usernames and rejects blank or duplicate values without rejecting the same account', () => {
+      const linda = mock.getAccounts().find(item => item.username === 'linda')!;
+      const draft = { ...linda, password: 'example' };
+      expect(() => mock.createAccount({ ...draft, username: ' admin ' })).toThrow('用户名已存在');
+      expect(() => mock.createAccount({ ...draft, username: '  ' })).toThrow('用户名不能为空');
+      expect(() => mock.updateAccount({ ...linda, username: ' user ' })).toThrow('用户名已存在');
+      mock.updateAccount({ ...linda, username: ' linda ', nickName: '改名' });
+      expect(mock.getAccounts().find(item => item.id === linda.id)).toMatchObject({ username: 'linda', nickName: '改名' });
+      expect(mock.createAccount({ ...draft, username: ' amy ' }).username).toBe('amy');
+    });
+
+    it('does not restore a deleted role from a cached account', () => {
+      const account = mock.getAccounts().find(item => item.username === 'linda')!;
+      for (const item of mock.getAccounts().filter(item => item.roleIds.includes('2'))) {
+        mock.updateAccount({ ...item, roleIds: ['3'] });
+      }
+      mock.deleteRole('2');
+      mock.updateAccount({ id: account.id, status: 0 });
+      expect(() => mock.updateAccount(account)).toThrow('角色');
+      expect(mock.getAccounts().find(item => item.id === account.id)).toMatchObject({ roleIds: ['3'], status: 0 });
+    });
   });
 
   describe('roles', () => {
+    it('keeps rapid creations independent and refuses to save a deleted role', () => {
+      vi.spyOn(Date, 'now').mockReturnValue(100);
+      const fields = { roleName: '新角色', menuIds: ['home'], status: 1 as const, remark: '' };
+      const a = mock.createRole({ ...fields, roleCode: 'one' });
+      const b = mock.createRole({ ...fields, roleCode: 'two' });
+      expect(a.id).not.toBe(b.id);
+      mock.deleteRole(a.id);
+      expect(mock.getRoles()).toContainEqual(b);
+      expect(() => mock.updateRole(a)).toThrow('角色已不存在');
+    });
+
     it('keeps admin menuIds in sync with the full menu tree', () => {
       const before = mock.getRoles().find(item => item.roleCode === 'admin')?.menuIds ?? [];
       expect(before).toEqual(getFlatMenuList(mock.getMenuTree()).map(menu => menu.id));
@@ -87,6 +127,16 @@ describe('system mock store', () => {
 
       mock.deleteRole(created.id);
       expect(mock.getRoles().some(item => item.id === created.id)).toBe(false);
+    });
+
+    it('normalizes unique role codes and prevents a second admin role on create or edit', () => {
+      const guest = mock.getRoles().find(item => item.roleCode === 'guest')!;
+      expect(() => mock.createRole({ ...guest, roleCode: ' user ' })).toThrow('角色标识已存在');
+      expect(() => mock.updateRole({ ...guest, roleCode: ' admin ' })).toThrow('角色标识已存在');
+      expect(() => mock.updateRole({ ...guest, roleCode: ' ' })).toThrow('角色标识不能为空');
+      mock.updateRole({ ...guest, roleCode: ' guest ', roleName: '访客组' });
+      expect(mock.getRoles().find(item => item.id === guest.id)).toMatchObject({ roleCode: 'guest', roleName: '访客组' });
+      expect(mock.createRole({ ...guest, roleCode: ' ops ' }).roleCode).toBe('ops');
     });
   });
 

@@ -2,6 +2,8 @@ import { useLockFn } from 'ahooks';
 import { Switch } from 'antd';
 import { useState } from 'react';
 
+import { message } from '@/hooks/useMessage';
+
 interface StatusSwitchProps {
   checked: boolean;
   disabled: boolean;
@@ -16,8 +18,8 @@ const StatusSwitch = (props: StatusSwitchProps) => {
     try {
       await onChange(next);
     } catch (error) {
-      // 请求层已提示，保留列表的原状态以便重试。
-      if (import.meta.env.DEV) console.error(error);
+      if (error instanceof RangeError) message.warning(error.message);
+      else if (import.meta.env.DEV) console.error(error);
     } finally {
       setLoading(false);
     }

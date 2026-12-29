@@ -105,6 +105,10 @@ export interface ReqMenuList extends ReqPage {
 
 export type ReqCreateAccount = Omit<AccountItem, 'id' | 'createTime'> & { password: string };
 
+export type ReqUpdateAccount = AccountItem | Pick<AccountItem, 'id' | 'status'>;
+
 export type ReqCreateRole = Omit<RoleItem, 'id' | 'createTime'>;
+
+export type ReqUpdateRole = RoleItem | Pick<RoleItem, 'id' | 'status'>;
 
 export type ReqCreateMenu = Omit<MenuItem, 'id' | 'children'> & { id?: string };

@@ -1,5 +1,4 @@
 import {
-  AccountItem,
   MenuItem,
   ReqAccountList,
   ReqCreateAccount,
@@ -7,8 +6,9 @@ import {
   ReqCreateRole,
   ReqMenuList,
   ReqRoleList,
-  ResPage,
-  RoleItem
+  ReqUpdateAccount,
+  ReqUpdateRole,
+  ResPage
 } from '@/apis/interface';
 
 import {
@@ -61,7 +61,7 @@ export async function fetchCreateAccount(record: ReqCreateAccount) {
   return createAccount(record);
 }
 
-export async function fetchUpdateAccount(record: AccountItem) {
+export async function fetchUpdateAccount(record: ReqUpdateAccount) {
   await delay();
   updateAccount(record);
 }
@@ -99,7 +99,7 @@ export async function fetchCreateRole(record: ReqCreateRole) {
   return createRole(record);
 }
 
-export async function fetchUpdateRole(record: RoleItem) {
+export async function fetchUpdateRole(record: ReqUpdateRole) {
   await delay();
   updateRole(record);
 }

@@ -87,7 +87,7 @@ const AccountManage = () => {
 
   async function handleToggleStatus(record: AccountItem, checked: boolean) {
     if (!hasPerm(ACCOUNT_PERMS.UPDATE)) return;
-    await fetchUpdateAccount({ ...record, status: checked ? 1 : 0 });
+    await fetchUpdateAccount({ id: record.id, status: checked ? 1 : 0 });
     await reload();
   }
 

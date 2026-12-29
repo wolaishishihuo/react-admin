@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { MenuItem, ReqCreateMenu, ReqCreateRole, RoleItem } from '@/apis/interface';
+import type { MenuItem, ReqCreateMenu, ReqCreateRole, ReqUpdateRole, RoleItem } from '@/apis/interface';
 
 import {
   fetchCreateMenu,
@@ -67,7 +67,7 @@ export function useSaveRoleMutation() {
 
   return useMutation({
     networkMode,
-    mutationFn: (payload: ReqCreateRole | RoleItem): Promise<RoleItem | void> =>
+    mutationFn: (payload: ReqCreateRole | ReqUpdateRole): Promise<RoleItem | void> =>
       'id' in payload ? fetchUpdateRole(payload) : fetchCreateRole(payload),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: SYSTEM_QUERY_KEYS.ROLE_OPTIONS })
   });

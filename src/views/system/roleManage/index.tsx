@@ -59,7 +59,7 @@ const RoleManage = () => {
 
   async function handleToggleStatus(record: RoleItem, checked: boolean) {
     if (!hasPerm(ROLE_PERMS.UPDATE)) return;
-    await saveRole({ ...record, status: checked ? 1 : 0 });
+    await saveRole({ id: record.id, status: checked ? 1 : 0 });
     await reload();
   }
 

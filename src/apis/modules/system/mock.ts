@@ -1,4 +1,14 @@
-import { AccountItem, MenuItem, ReqCreateAccount, ReqCreateMenu, ReqCreateRole, ReqMenuList, RoleItem } from '@/apis/interface';
+import type {
+  AccountItem,
+  MenuItem,
+  ReqCreateAccount,
+  ReqCreateMenu,
+  ReqCreateRole,
+  ReqMenuList,
+  ReqUpdateAccount,
+  ReqUpdateRole,
+  RoleItem
+} from '@/apis/interface';
 import authMenuList from '@/assets/json/authMenuList.json';
 import { RouteObjectType } from '@/routers/interface';
 
@@ -138,6 +148,8 @@ function createSeedAccounts(): AccountItem[] {
 const menuList: MenuItem[] = createSeedMenus();
 let roleList: RoleItem[] = createSeedRoles();
 let accountList: AccountItem[] = createSeedAccounts();
+// 同一毫秒内创建的记录也要有独立的 ID。
+let nextId = 1;
 
 function findMenu(id: string, tree = menuList): MenuItem | undefined {
   for (const item of tree) {
@@ -231,28 +243,52 @@ export function getAccounts() {
   return accountList;
 }
 
+function roleFields(record: ReqCreateRole, id?: string) {
+  const roleCode = record.roleCode.trim();
+  if (!roleCode) throw new RangeError('角色标识不能为空');
+  if (roleList.some(item => item.id !== id && item.roleCode === roleCode)) throw new RangeError('角色标识已存在');
+  const available = new Set(getMenuIds());
+  if (record.menuIds.some(key => !available.has(key))) throw new RangeError('所选菜单已不存在，请重新选择菜单权限');
+  return { ...record, roleCode };
+}
+
 export function createRole(record: ReqCreateRole) {
-  const role: RoleItem = { ...record, id: `role_${Date.now()}`, createTime: formatTime() };
+  const role: RoleItem = { ...roleFields(record), id: `role_${nextId++}`, createTime: formatTime() };
   roleList = [role, ...roleList];
   return role;
 }
 
-export function updateRole(record: RoleItem) {
-  roleList = roleList.map(item => (item.id === record.id ? { ...item, ...record } : item));
+export function updateRole(record: ReqUpdateRole) {
+  const index = roleList.findIndex(item => item.id === record.id);
+  if (index < 0) throw new RangeError('角色已不存在，请刷新后重试');
+  const patch = 'roleCode' in record ? roleFields(record, record.id) : { status: record.status };
+  roleList[index] = { ...roleList[index], ...patch };
 }
 
 export function deleteRole(id: string) {
   roleList = roleList.filter(item => item.id !== id);
 }
 
+function accountFields(record: Omit<ReqCreateAccount, 'password'>, id?: string) {
+  const username = record.username.trim();
+  if (!username) throw new RangeError('用户名不能为空');
+  if (accountList.some(item => item.id !== id && item.username === username)) throw new RangeError('用户名已存在');
+  const available = new Set(roleList.map(role => role.id));
+  if (record.roleIds.some(key => !available.has(key))) throw new RangeError('所选角色已不存在，请重新选择角色');
+  return { ...record, username };
+}
+
 export function createAccount({ password: _password, ...record }: ReqCreateAccount) {
-  const account: AccountItem = { ...record, id: `user_${Date.now()}`, createTime: formatTime() };
+  const account: AccountItem = { ...accountFields(record), id: `user_${nextId++}`, createTime: formatTime() };
   accountList = [account, ...accountList];
   return account;
 }
 
-export function updateAccount(record: AccountItem) {
-  accountList = accountList.map(item => (item.id === record.id ? { ...item, ...record } : item));
+export function updateAccount(record: ReqUpdateAccount) {
+  const index = accountList.findIndex(item => item.id === record.id);
+  if (index < 0) throw new RangeError('账号已不存在，请刷新后重试');
+  const patch = 'username' in record ? accountFields(record, record.id) : { status: record.status };
+  accountList[index] = { ...accountList[index], ...patch };
 }
 
 export function deleteAccount(id: string) {
