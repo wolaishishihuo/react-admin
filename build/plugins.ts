@@ -6,6 +6,8 @@ import checker from 'vite-plugin-checker';
 import viteCompression from 'vite-plugin-compression';
 import { createHtmlPlugin } from 'vite-plugin-html';
 
+import { getStorageKey } from '../src/config/storage.ts';
+
 /**
  * Create vite plugin
  * @param viteEnv
@@ -25,7 +27,7 @@ export const createVitePlugins = (viteEnv: ViteEnv): (PluginOption | PluginOptio
     createHtmlPlugin({
       minify: true,
       inject: {
-        data: { title: VITE_GLOB_APP_TITLE }
+        data: { title: VITE_GLOB_APP_TITLE, themeKey: getStorageKey('global', viteEnv.VITE_STORAGE_PREFIX ?? '') }
       }
     }),
     // Whether to generate package preview, analyze dependent package size for optimization

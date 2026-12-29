@@ -7,7 +7,7 @@
     <title><%- title %></title>
   </head>
   <body>
-    <div id="root">
+    <div id="root" data-theme-key="<%= themeKey %>">
       <style>
         html,
         body,
@@ -93,7 +93,7 @@
     </div>
     <script>
       try {
-        const raw = window.localStorage.getItem('hooks-global');
+        const raw = window.localStorage.getItem(document.getElementById('root').dataset.themeKey);
         const globalState = raw ? JSON.parse(raw) : null;
         const state = globalState?.state;
         if (state) {

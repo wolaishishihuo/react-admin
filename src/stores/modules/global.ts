@@ -2,7 +2,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 
-import { DEFAULT_PRIMARY, getStorageKey } from '@/config';
+import { DEFAULT_PRIMARY } from '@/config';
+import { getStorageKey } from '@/config/storage';
 import { GlobalAction, GlobalState } from '@/stores/interface';
 
 type GlobalStoreState = GlobalState & GlobalAction;

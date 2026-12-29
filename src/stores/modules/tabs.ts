@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 
-import { getStorageKey } from '@/config';
+import { getStorageKey } from '@/config/storage';
 import { TabsAction, TabsState } from '@/stores/interface';
 
 type TabsStoreState = TabsState & TabsAction;

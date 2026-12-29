@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getStorageKey } from '@/config';
+import { getStorageKey } from '@/config/storage';
 import { useGlobalStore, useTabsStore, useUserStore } from '@/stores';
 
 describe('getStorageKey', () => {
@@ -19,8 +19,9 @@ describe('getStorageKey', () => {
   });
 
   it('applies the configured prefix to all persisted stores', () => {
-    expect(useTabsStore.persist.getOptions().name).toBe('react-admin:tabs');
-    expect(useGlobalStore.persist.getOptions().name).toBe('react-admin:global');
-    expect(useUserStore.persist.getOptions().name).toBe('react-admin:user');
+    const prefix = import.meta.env.VITE_STORAGE_PREFIX ?? '';
+    expect(useTabsStore.persist.getOptions().name).toBe(getStorageKey('tabs', prefix));
+    expect(useGlobalStore.persist.getOptions().name).toBe(getStorageKey('global', prefix));
+    expect(useUserStore.persist.getOptions().name).toBe(getStorageKey('user', prefix));
   });
 });
