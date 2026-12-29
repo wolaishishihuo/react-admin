@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fetchGetAccountList, fetchResetAccountPassword } from '@/apis/modules/system';
+import { fetchGetAccountList, fetchGetRoleList, fetchResetAccountPassword } from '@/apis/modules/system';
 import { formatDataForProTable } from '@/utils';
 
 describe('system mock api', () => {
@@ -25,6 +25,15 @@ describe('system mock api', () => {
     const page = await fetchGetAccountList({ current: 1, pageSize: 10, username: 'tom', status: 0 });
     expect(page.total).toBe(1);
     expect(page.list[0].username).toBe('tom');
+  });
+
+  it('combines form fields and treats cleared filters as unset', async () => {
+    const accounts = await fetchGetAccountList({ nickName: '林', gender: '2', status: '1' });
+    expect(accounts.list.map(item => item.username)).toEqual(['linda']);
+    expect((await fetchGetAccountList({ gender: '', status: '' })).total).toBe(5);
+    const roles = await fetchGetRoleList({ roleName: '普通', roleCode: 'user', status: '1' });
+    expect(roles.list.map(item => item.roleCode)).toEqual(['user']);
+    expect((await fetchGetRoleList({ roleCode: 'user', status: 0 })).total).toBe(0);
   });
 
   it('checks the selected account still exists before reporting a password reset', async () => {

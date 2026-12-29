@@ -1,7 +1,6 @@
-import type { ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { Button } from 'antd';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { AccountItem, ReqAccountList } from '@/apis/interface';
 import {
@@ -21,21 +20,16 @@ import { formatDataForProTable } from '@/utils';
 
 import { ACCOUNT_PERMS, BUILTIN_USERNAMES } from '../constants';
 import { reportDeleteResult } from '../deleteResult';
+import { useTableSelection } from '../useTableSelection';
 import AccountFormModal, { AccountFormValues } from './components/AccountFormModal';
 import { getAccountColumns } from './config/columns';
 
 const AccountManage = () => {
-  const actionRef = useRef<ActionType>(undefined);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<AccountItem | null>(null);
-  const [selectedRows, setSelectedRows] = useState<AccountItem[]>([]);
+  const { selectedRows, reload, tableProps } = useTableSelection<AccountItem>();
   const { hasPerm } = useAuthButton();
   const { data: roles = [] } = useRoleOptionsQuery();
-
-  function reload() {
-    setSelectedRows([]);
-    return actionRef.current?.reload();
-  }
 
   function openModal(record?: AccountItem) {
     setCurrent(record ?? null);
@@ -115,7 +109,7 @@ const AccountManage = () => {
       <ProTable<AccountItem>
         className='ant-pro-table-scroll'
         columns={columns}
-        actionRef={actionRef}
+        {...tableProps}
         bordered
         cardBordered
         rowKey='id'
@@ -123,10 +117,6 @@ const AccountManage = () => {
         search={{ labelWidth: 'auto' }}
         form={{ name: 'account-manage-search' }}
         pagination={pagination}
-        rowSelection={{
-          selectedRowKeys: selectedRows.map(row => row.id),
-          onChange: (_, rows) => setSelectedRows(rows)
-        }}
         request={requestAccounts}
         toolBarRender={() => [
           <AuthButton key='add' authority={ACCOUNT_PERMS.CREATE}>

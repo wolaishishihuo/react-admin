@@ -1,7 +1,6 @@
-import type { ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { Button } from 'antd';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { ReqCreateRole, ReqRoleList, RoleItem } from '@/apis/interface';
 import { fetchGetRoleList, useDeleteRolesMutation, useSaveRoleMutation } from '@/apis/modules/system';
@@ -14,22 +13,17 @@ import { formatDataForProTable } from '@/utils';
 
 import { ROLE_PERMS, BUILTIN_ROLE_CODES } from '../constants';
 import { reportDeleteResult } from '../deleteResult';
+import { useTableSelection } from '../useTableSelection';
 import RoleFormModal from './components/RoleFormModal';
 import { getRoleColumns } from './config/columns';
 
 const RoleManage = () => {
-  const actionRef = useRef<ActionType>(undefined);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<RoleItem | null>(null);
-  const [selectedRows, setSelectedRows] = useState<RoleItem[]>([]);
+  const { selectedRows, reload, tableProps } = useTableSelection<RoleItem>();
   const { hasPerm } = useAuthButton();
   const { mutateAsync: saveRole } = useSaveRoleMutation();
   const { mutateAsync: deleteRoles } = useDeleteRolesMutation();
-
-  function reload() {
-    setSelectedRows([]);
-    return actionRef.current?.reload();
-  }
 
   function openModal(record?: RoleItem) {
     setCurrent(record ?? null);
@@ -85,7 +79,7 @@ const RoleManage = () => {
       <ProTable<RoleItem>
         className='ant-pro-table-scroll'
         columns={columns}
-        actionRef={actionRef}
+        {...tableProps}
         bordered
         cardBordered
         rowKey='id'
@@ -93,10 +87,6 @@ const RoleManage = () => {
         search={{ labelWidth: 'auto' }}
         form={{ name: 'role-manage-search' }}
         pagination={pagination}
-        rowSelection={{
-          selectedRowKeys: selectedRows.map(row => row.id),
-          onChange: (_, rows) => setSelectedRows(rows)
-        }}
         request={requestRoles}
         toolBarRender={() => [
           <AuthButton key='add' authority={ROLE_PERMS.CREATE}>
