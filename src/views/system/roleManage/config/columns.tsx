@@ -2,17 +2,16 @@ import type { ProColumns } from '@ant-design/pro-components';
 import { Button, Space, Tag } from 'antd';
 
 import { RoleItem } from '@/apis/interface';
-import { BUILTIN_ROLE_CODES } from '@/apis/modules/system';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 
 import StatusSwitch from '../../components/StatusSwitch';
-import { ROLE_PERMS, STATUS_ENUM } from '../../constants';
+import { ROLE_PERMS, BUILTIN_ROLE_CODES, STATUS_ENUM } from '../../constants';
 
 interface RoleColumnHandlers {
   canUpdate: boolean;
   onEdit: (record: RoleItem) => void;
-  onDelete: (ids: string[], names: string[]) => void;
+  onDelete: (rows: RoleItem[]) => void;
   onToggleStatus: (record: RoleItem, checked: boolean) => Promise<void>;
 }
 
@@ -69,7 +68,7 @@ export function getRoleColumns(handlers: RoleColumnHandlers): ProColumns<RoleIte
               danger
               icon={<Icon className='text-14px' icon='ri:delete-bin-line' />}
               disabled={BUILTIN_ROLE_CODES.includes(record.roleCode)}
-              onClick={() => onDelete([record.id], [record.roleName])}
+              onClick={() => onDelete([record])}
             >
               删除
             </Button>

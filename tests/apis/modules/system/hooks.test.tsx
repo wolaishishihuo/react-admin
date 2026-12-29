@@ -1,10 +1,8 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useDeleteRolesMutation, useRoleOptionsQuery, useSaveRoleMutation } from '@/apis/modules/system';
-import { resetSystemMock } from '@/apis/modules/system/mock';
 import { createQueryClient } from '@/apis/query';
 
 function createWrapper() {
@@ -12,18 +10,80 @@ function createWrapper() {
   return ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
-describe('system role query & mutation hooks', () => {
-  beforeEach(() => {
-    resetSystemMock();
+describe('system queries and mutations', () => {
+  afterEach(cleanup);
+
+  let hooks: typeof import('@/apis/modules/system/hooks');
+  beforeEach(async () => {
+    vi.resetModules();
+    hooks = await import('@/apis/modules/system/hooks');
+  });
+
+  it('does not pause local menu options and writes while the browser is offline', async () => {
+    onlineManager.setOnline(false);
+    try {
+      const { result } = renderHook(
+        () => ({
+          menus: hooks.useMenuOptionsQuery(true),
+          roles: hooks.useRoleOptionsQuery(),
+          actions: hooks.useMenuMutations()
+        }),
+        { wrapper: createWrapper() }
+      );
+      expect(result.current.menus.isPaused).toBe(false);
+      expect(result.current.roles.isPaused).toBe(false);
+      await waitFor(() => expect(result.current.menus.isSuccess).toBe(true));
+      const home = result.current.menus.data![0];
+      await act(async () => {
+        await result.current.actions.saveMenu({ ...home, title: '本地首页' });
+      });
+      await waitFor(() => expect(result.current.menus.data?.[0].title).toBe('本地首页'));
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('excludes the current menu and descendants only from its parent picker', async () => {
+    const { result } = renderHook(
+      () => ({
+        parents: hooks.useMenuOptionsQuery(true, 'system'),
+        all: hooks.useMenuOptionsQuery(true)
+      }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(result.current.parents.isSuccess).toBe(true));
+    expect(result.current.parents.data?.map(item => item.id)).toEqual(['home', 'template']);
+    expect(result.current.all.data?.find(item => item.id === 'system')?.children?.[0].id).toBe('accountManage');
+  });
+
+  it('refreshes the menu picker after edits and deletions without mutating cached snapshots', async () => {
+    const { result } = renderHook(
+      () => ({
+        menus: hooks.useMenuOptionsQuery(true),
+        actions: hooks.useMenuMutations()
+      }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(result.current.menus.isSuccess).toBe(true));
+    const home = result.current.menus.data![0];
+    await act(async () => {
+      await result.current.actions.saveMenu({ ...home, title: '新首页' });
+    });
+    await waitFor(() => expect(result.current.menus.data?.[0].title).toBe('新首页'));
+    expect(home.title).toBe('首页');
+    await act(async () => {
+      await result.current.actions.deleteMenu(home.id);
+    });
+    await waitFor(() => expect(result.current.menus.data?.some(item => item.id === home.id)).toBe(false));
   });
 
   it('fetches role options and refreshes them after creating or deleting a role', async () => {
     const wrapper = createWrapper();
     const { result } = renderHook(
       () => ({
-        optionsQuery: useRoleOptionsQuery(true),
-        saveRole: useSaveRoleMutation(),
-        deleteRoles: useDeleteRolesMutation()
+        optionsQuery: hooks.useRoleOptionsQuery(true),
+        saveRole: hooks.useSaveRoleMutation(),
+        deleteRoles: hooks.useDeleteRolesMutation()
       }),
       { wrapper }
     );

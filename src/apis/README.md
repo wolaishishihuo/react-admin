@@ -65,7 +65,7 @@ export function useSaveOrderMutation() {
 }
 ```
 
-（如仓库仍保留模板示例，也可对照 `src/apis/modules/system/{keys.ts,hooks.ts}`。）
+系统管理示例的查询与写操作只访问内存 Mock，因此在 `src/apis/modules/system/hooks.ts` 使用 `networkMode: 'always'`。接入真实后端后移除此局部设置，沿用全局网络策略。
 
 - **Client 获取**：应用运行时共享 `@/apis/query` 的 `queryClient`；React hooks 内优先 `useQueryClient()` 以便单测隔离，组件外用单例。`createQueryClient` 仅供基础设施和隔离测试使用，业务代码不得另建 client。
 - **QueryKey 工厂**：统一出自 `MODULE_QUERY_KEYS`，包含影响结果的全部业务参数（id、分页、筛选、租户等），不在组件手写 key 数组，也不拿 URL 当唯一缓存 key；按实际失效粒度建层级，不为未实现的查询预建 key。

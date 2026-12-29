@@ -1,4 +1,4 @@
 export const SYSTEM_QUERY_KEYS = {
-  ALL: ['system'] as const,
+  MENU_OPTIONS: ['system', 'menu-options'] as const,
   ROLE_OPTIONS: ['system', 'role-options'] as const
 };

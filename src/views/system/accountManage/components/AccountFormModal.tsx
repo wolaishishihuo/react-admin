@@ -1,9 +1,10 @@
-import { Col, Form, Input, Modal, Radio, Row, Select, Switch } from 'antd';
+import { Button, Col, Form, Input, Modal, Radio, Row, Select, Switch } from 'antd';
 import { useEffect } from 'react';
 
 import { AccountItem } from '@/apis/interface';
-import { BUILTIN_USERNAMES, useRoleOptionsQuery } from '@/apis/modules/system';
+import { useRoleOptionsQuery } from '@/apis/modules/system';
 
+import { BUILTIN_USERNAMES } from '../../constants';
 import { useModalSubmit, enableStatusSwitchProps, formModalClassName, formModalStyles, formModalWidth } from '../../formModal';
 
 export type AccountFormValues = Omit<AccountItem, 'id' | 'createTime'> & { password?: string };
@@ -30,7 +31,7 @@ const emptyAccount: AccountFormValues = {
 const AccountFormModal = (props: AccountFormModalProps) => {
   const { open, current, onSubmit, onCancel } = props;
   const [form] = Form.useForm<AccountFormValues>();
-  const { data: roleOptions = [], isFetching: loadingRoles } = useRoleOptionsQuery(open);
+  const { data: roleOptions, isFetching: loadingRoles, isError, refetch } = useRoleOptionsQuery(open);
   const isBuiltin = !!current && BUILTIN_USERNAMES.includes(current.username);
 
   const submitProps = useModalSubmit(form, onSubmit, onCancel);
@@ -46,6 +47,7 @@ const AccountFormModal = (props: AccountFormModalProps) => {
       title={current ? '编辑账号' : '新增账号'}
       open={open}
       {...submitProps}
+      okButtonProps={{ disabled: !roleOptions }}
       width={formModalWidth.account}
       className={formModalClassName}
       destroyOnHidden
@@ -107,7 +109,18 @@ const AccountFormModal = (props: AccountFormModalProps) => {
             </Form.Item>
           </Col>
         </Row>
-        <Form.Item label='角色' name='roleIds' rules={[{ required: true, type: 'array', min: 1, message: '请选择角色' }]}>
+        <Form.Item
+          label='角色'
+          name='roleIds'
+          extra={
+            isError && (
+              <Button type='link' onClick={() => refetch()}>
+                角色加载失败，点击重试
+              </Button>
+            )
+          }
+          rules={[{ required: true, type: 'array', min: 1, message: '请选择角色' }]}
+        >
           <Select mode='multiple' placeholder='请选择角色' loading={loadingRoles} options={roleOptions} />
         </Form.Item>
         <Form.Item label='备注' name='remark' className='mb-0'>

@@ -1,8 +1,8 @@
-import { Col, Form, Input, InputNumber, Modal, Row, Segmented, Switch, TreeSelect } from 'antd';
+import { Button, Col, Form, Input, InputNumber, Modal, Row, Segmented, Switch, TreeSelect } from 'antd';
 import { useEffect } from 'react';
 
 import { MenuItem, ReqCreateMenu } from '@/apis/interface';
-import { excludeMenuTree, getMenuTree } from '@/apis/modules/system';
+import { useMenuOptionsQuery } from '@/apis/modules/system';
 import { Icon } from '@/components/Icon';
 
 import FormFlag from '../../components/FormFlag';
@@ -17,15 +17,15 @@ import {
 
 interface MenuFormModalProps {
   open: boolean;
-  current: MenuItem | null;
   initialValues: Partial<MenuItem>;
   onSubmit: (values: ReqCreateMenu) => Promise<void>;
   onCancel: () => void;
 }
 
 const MenuFormModal = (props: MenuFormModalProps) => {
-  const { open, current, initialValues, onSubmit, onCancel } = props;
+  const { open, initialValues, onSubmit, onCancel } = props;
   const [form] = Form.useForm<ReqCreateMenu>();
+  const { data: menus, isLoading, isError, refetch } = useMenuOptionsQuery(open, initialValues.id);
   const menuType = Form.useWatch('type', form);
   const icon = Form.useWatch('icon', form);
 
@@ -39,9 +39,10 @@ const MenuFormModal = (props: MenuFormModalProps) => {
 
   return (
     <Modal
-      title={current ? '编辑菜单' : '新增菜单'}
+      title={initialValues.id ? '编辑菜单' : '新增菜单'}
       open={open}
       {...submitProps}
+      okButtonProps={{ disabled: !menus }}
       width={formModalWidth.menu}
       className={formModalClassName}
       destroyOnHidden
@@ -66,13 +67,25 @@ const MenuFormModal = (props: MenuFormModalProps) => {
         </Form.Item>
         <Row gutter={16}>
           <Col span={12}>
-            <Form.Item label='上级菜单' name='parentId'>
+            <Form.Item
+              label='上级菜单'
+              name='parentId'
+              extra={
+                isError && (
+                  <Button type='link' onClick={() => refetch()}>
+                    菜单加载失败，点击重试
+                  </Button>
+                )
+              }
+            >
               <TreeSelect
                 allowClear
                 treeDefaultExpandAll
                 placeholder='不选则为顶级菜单'
                 fieldNames={{ label: 'title', value: 'id', children: 'children' }}
-                treeData={excludeMenuTree(getMenuTree(), current?.id)}
+                treeData={menus}
+                loading={isLoading}
+                disabled={!menus || submitProps.confirmLoading}
               />
             </Form.Item>
           </Col>

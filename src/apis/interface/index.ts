@@ -102,7 +102,7 @@ export interface ReqMenuList extends ReqPage {
   title?: string;
 }
 
-export type ReqCreateAccount = Omit<AccountItem, 'id' | 'createTime'>;
+export type ReqCreateAccount = Omit<AccountItem, 'id' | 'createTime'> & { password: string };
 
 export type ReqCreateRole = Omit<RoleItem, 'id' | 'createTime'>;
 

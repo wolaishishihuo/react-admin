@@ -2,9 +2,6 @@ import { AccountItem, MenuItem, ReqCreateAccount, ReqCreateMenu, ReqCreateRole, 
 import authMenuList from '@/assets/json/authMenuList.json';
 import { RouteObjectType } from '@/routers/interface';
 
-export const BUILTIN_ROLE_CODES = ['admin'];
-export const BUILTIN_USERNAMES = ['admin'];
-
 const USER_MENU_IDS = ['home', 'system', 'accountManage', 'roleManage'];
 
 function formatTime(date = new Date()) {
@@ -138,17 +135,11 @@ function createSeedAccounts(): AccountItem[] {
   ];
 }
 
-let menuList: MenuItem[] = createSeedMenus();
+const menuList: MenuItem[] = createSeedMenus();
 let roleList: RoleItem[] = createSeedRoles();
 let accountList: AccountItem[] = createSeedAccounts();
 
-export function resetSystemMock() {
-  menuList = createSeedMenus();
-  roleList = createSeedRoles();
-  accountList = createSeedAccounts();
-}
-
-export function findMenu(id: string, tree = menuList): MenuItem | undefined {
+function findMenu(id: string, tree = menuList): MenuItem | undefined {
   for (const item of tree) {
     if (item.id === id) return item;
     if (item.children) {
@@ -158,19 +149,12 @@ export function findMenu(id: string, tree = menuList): MenuItem | undefined {
   }
 }
 
-export function getMenuIds(tree = menuList): string[] {
+function getMenuIds(tree = menuList): string[] {
   return tree.flatMap(item => [item.id, ...(item.children ? getMenuIds(item.children) : [])]);
 }
 
 export function getMenuTree() {
   return menuList;
-}
-
-export function excludeMenuTree(tree: MenuItem[], id?: string): MenuItem[] {
-  if (!id) return tree;
-  return tree
-    .filter(item => item.id !== id)
-    .map(item => ({ ...item, children: item.children ? excludeMenuTree(item.children, id) : undefined }));
 }
 
 export function filterMenuTree(tree: MenuItem[], keyword?: string): MenuItem[] {
@@ -187,17 +171,15 @@ export function filterMenuTree(tree: MenuItem[], keyword?: string): MenuItem[] {
   return loop(tree);
 }
 
-function insertMenu(list: MenuItem[], record: MenuItem): boolean {
-  if (!record.parentId) {
-    list.push(record);
-    return true;
+function getTargetList(parentId: string, current?: MenuItem): MenuItem[] {
+  if (!parentId) return menuList;
+  const parent = findMenu(parentId);
+  if (!parent || (current && findMenu(parentId, [current]))) {
+    throw new RangeError('上级菜单无效，请重新选择');
   }
-  const parent = findMenu(record.parentId, list);
-  if (!parent) return false;
   parent.type = 'directory';
-  parent.children = parent.children || [];
-  parent.children.push(record);
-  return true;
+  parent.children ??= [];
+  return parent.children;
 }
 
 function removeMenuFromTree(list: MenuItem[], id: string): boolean {
@@ -211,20 +193,21 @@ function removeMenuFromTree(list: MenuItem[], id: string): boolean {
 
 export function createMenu(record: ReqCreateMenu) {
   const menu: MenuItem = { ...record, parentId: record.parentId || '', id: record.id || `menu_${Date.now()}` };
-  insertMenu(menuList, menu);
+  getTargetList(menu.parentId).push(menu);
   return menu;
 }
 
 export function updateMenu(record: MenuItem) {
   const current = findMenu(record.id);
-  if (!current) return;
-  if (current.parentId !== record.parentId) {
-    const children = current.children;
+  if (!current) throw new RangeError('菜单已不存在，请刷新后重试');
+  const parentId = record.parentId || '';
+  if (current.parentId !== parentId) {
+    // 校验目标后才移除原节点，避免上级已删除或选择子节点时丢失整棵子树。
+    const target = getTargetList(parentId, current);
     removeMenuFromTree(menuList, record.id);
-    insertMenu(menuList, { ...record, children });
-    return;
+    target.push(current);
   }
-  Object.assign(current, record, { children: current.children });
+  Object.assign(current, record, { parentId, children: current.children });
 }
 
 export function deleteMenu(id: string) {
@@ -253,7 +236,7 @@ export function deleteRole(id: string) {
   roleList = roleList.filter(item => item.id !== id);
 }
 
-export function createAccount(record: ReqCreateAccount) {
+export function createAccount({ password: _password, ...record }: ReqCreateAccount) {
   const account: AccountItem = { ...record, id: `user_${Date.now()}`, createTime: formatTime() };
   accountList = [account, ...accountList];
   return account;

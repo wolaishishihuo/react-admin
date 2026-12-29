@@ -2,9 +2,10 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { fetchGetAccountList } from '@/apis/modules/system';
+import { fetchGetAccountList, fetchGetRoleList } from '@/apis/modules/system';
 import { createQueryClient } from '@/apis/query';
 import AccountFormModal from '@/views/system/accountManage/components/AccountFormModal';
+import RoleFormModal from '@/views/system/roleManage/components/RoleFormModal';
 
 import { deferred } from '../../helpers/deferred';
 
@@ -55,4 +56,25 @@ it('blocks duplicate saves and dismissal, then preserves the draft for retry aft
   expect(field).toHaveValue('draft');
   fireEvent.click(submit);
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+});
+
+it('shows only granted leaves and sends partial parents without granting sibling menus', async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const { list } = await fetchGetRoleList({ roleCode: 'user' });
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RoleFormModal open current={list[0]} onSubmit={save} onCancel={vi.fn()} />
+    </QueryClientProvider>
+  );
+  await screen.findByText('菜单管理');
+  function checkbox(label: string) {
+    return screen.getByText(label).closest('.ant-tree-treenode')!.querySelector('.ant-tree-checkbox')!;
+  }
+  expect(checkbox('系统管理')).toHaveClass('ant-tree-checkbox-indeterminate');
+  expect(checkbox('账号管理')).toHaveClass('ant-tree-checkbox-checked');
+  expect(checkbox('菜单管理')).not.toHaveClass('ant-tree-checkbox-checked');
+  fireEvent.click(checkbox('角色管理'));
+  fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save.mock.calls[0][0].menuIds.sort()).toEqual(['accountManage', 'home', 'system']);
 });

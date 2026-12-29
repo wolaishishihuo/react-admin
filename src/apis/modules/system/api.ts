@@ -27,8 +27,6 @@ import {
   updateRole
 } from './mock';
 
-export { BUILTIN_ROLE_CODES, BUILTIN_USERNAMES, excludeMenuTree, findMenu, getAccounts, getMenuTree, getRoles } from './mock';
-
 function delay(time = 240) {
   if (import.meta.env.MODE === 'test') return Promise.resolve();
   return new Promise<void>(resolve => {
@@ -76,8 +74,10 @@ export async function fetchDeleteAccount(id: string) {
   deleteAccount(id);
 }
 
-export async function fetchResetAccountPassword() {
+export async function fetchResetAccountPassword(id: string) {
   await delay();
+  // 演示数据不存储密码，仅校验重置目标。
+  return getAccounts().some(account => account.id === id);
 }
 
 export async function fetchGetRoleOptions(signal?: AbortSignal) {
@@ -116,6 +116,13 @@ export async function fetchGetMenuList(params: ReqMenuList) {
   await delay();
   const list = filterMenuTree(getMenuTree(), params.title);
   return paginate(list, 1, list.length || 1);
+}
+
+export async function fetchGetMenuOptions(signal?: AbortSignal) {
+  await delay();
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  // Mock 直接修改菜单树，查询结果需要与后续修改隔离。
+  return structuredClone(getMenuTree());
 }
 
 export async function fetchCreateMenu(record: ReqCreateMenu) {

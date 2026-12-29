@@ -1,37 +1,23 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  createAccount,
-  createMenu,
-  createRole,
-  deleteAccount,
-  deleteMenu,
-  deleteRole,
-  excludeMenuTree,
-  filterMenuTree,
-  findMenu,
-  getAccounts,
-  getMenuIds,
-  getMenuTree,
-  getRoles,
-  resetSystemMock,
-  updateAccount,
-  updateMenu,
-  updateRole
-} from '@/apis/modules/system/mock';
+import { getFlatMenuList } from '@/utils';
+
+let mock: typeof import('@/apis/modules/system/mock');
 
 describe('system mock store', () => {
-  beforeEach(() => {
-    resetSystemMock();
+  beforeEach(async () => {
+    vi.resetModules();
+    mock = await import('@/apis/modules/system/mock');
   });
 
   describe('accounts', () => {
     it('seeds builtin admin and user accounts', () => {
-      expect(getAccounts().map(item => item.username)).toEqual(['admin', 'user', 'guest', 'linda', 'tom']);
+      expect(mock.getAccounts().map(item => item.username)).toEqual(['admin', 'user', 'guest', 'linda', 'tom']);
     });
 
     it('prepends a created account with id and createTime', () => {
-      const created = createAccount({
+      const created = mock.createAccount({
+        password: 'example',
         username: 'amy',
         nickName: '艾米',
         gender: 2,
@@ -44,24 +30,25 @@ describe('system mock store', () => {
 
       expect(created.id.startsWith('user_')).toBe(true);
       expect(created.createTime).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-      expect(getAccounts()[0]).toEqual(created);
+      expect(mock.getAccounts()[0]).toEqual(created);
+      expect(created).not.toHaveProperty('password');
     });
 
     it('updates and deletes an account by id', () => {
-      updateAccount({ ...getAccounts()[4], status: 1, nickName: '汤姆启用' });
-      expect(getAccounts().find(item => item.id === '5')?.nickName).toBe('汤姆启用');
+      mock.updateAccount({ ...mock.getAccounts()[4], status: 1, nickName: '汤姆启用' });
+      expect(mock.getAccounts().find(item => item.id === '5')?.nickName).toBe('汤姆启用');
 
-      deleteAccount('5');
-      expect(getAccounts().some(item => item.id === '5')).toBe(false);
+      mock.deleteAccount('5');
+      expect(mock.getAccounts().some(item => item.id === '5')).toBe(false);
     });
   });
 
   describe('roles', () => {
     it('keeps admin menuIds in sync with the full menu tree', () => {
-      const before = getRoles().find(item => item.roleCode === 'admin')?.menuIds ?? [];
-      expect(before).toEqual(getMenuIds());
+      const before = mock.getRoles().find(item => item.roleCode === 'admin')?.menuIds ?? [];
+      expect(before).toEqual(getFlatMenuList(mock.getMenuTree()).map(menu => menu.id));
 
-      createMenu({
+      mock.createMenu({
         id: 'audit',
         parentId: '',
         title: '审计',
@@ -77,13 +64,13 @@ describe('system mock store', () => {
         sort: 9
       });
 
-      const after = getRoles().find(item => item.roleCode === 'admin')?.menuIds ?? [];
+      const after = mock.getRoles().find(item => item.roleCode === 'admin')?.menuIds ?? [];
       expect(after).toContain('audit');
       expect(after.length).toBe(before.length + 1);
     });
 
     it('creates, updates and deletes a custom role', () => {
-      const created = createRole({
+      const created = mock.createRole({
         roleName: '运营',
         roleCode: 'ops',
         status: 1,
@@ -92,25 +79,26 @@ describe('system mock store', () => {
       });
 
       expect(created.id.startsWith('role_')).toBe(true);
-      expect(getRoles()[0]).toEqual(created);
+      expect(mock.getRoles()[0]).toEqual(created);
 
-      updateRole({ ...created, roleName: '运营主管' });
-      expect(getRoles().find(item => item.id === created.id)?.roleName).toBe('运营主管');
+      mock.updateRole({ ...created, roleName: '运营主管' });
+      expect(mock.getRoles().find(item => item.id === created.id)?.roleName).toBe('运营主管');
 
-      deleteRole(created.id);
-      expect(getRoles().some(item => item.id === created.id)).toBe(false);
+      mock.deleteRole(created.id);
+      expect(mock.getRoles().some(item => item.id === created.id)).toBe(false);
     });
   });
 
   describe('menus', () => {
     it('builds the tree from authMenuList keys', () => {
-      expect(getMenuTree().map(item => item.id)).toEqual(['home', 'system', 'template']);
-      expect(findMenu('accountManage')?.title).toBe('账号管理');
-      expect(findMenu('system')?.type).toBe('directory');
+      expect(mock.getMenuTree().map(item => item.id)).toEqual(['home', 'system', 'template']);
+      const system = mock.getMenuTree().find(item => item.id === 'system');
+      expect(system?.children?.find(item => item.id === 'accountManage')?.title).toBe('账号管理');
+      expect(system?.type).toBe('directory');
     });
 
     it('inserts a child and promotes the parent to directory', () => {
-      const created = createMenu({
+      const created = mock.createMenu({
         parentId: 'home',
         title: '工作台',
         path: '/home/workbench',
@@ -125,13 +113,13 @@ describe('system mock store', () => {
         sort: 2
       });
 
-      const home = findMenu('home');
+      const home = mock.getMenuTree().find(item => item.id === 'home');
       expect(home?.type).toBe('directory');
       expect(home?.children?.some(item => item.id === created.id)).toBe(true);
     });
 
     it('moves a menu to a new parent', () => {
-      const created = createMenu({
+      const created = mock.createMenu({
         parentId: 'system',
         title: '字典',
         path: '/system/dict',
@@ -146,31 +134,41 @@ describe('system mock store', () => {
         sort: 4
       });
 
-      updateMenu({ ...created, parentId: '' });
-      expect(findMenu(created.id)?.parentId).toBe('');
-      expect(getMenuTree().some(item => item.id === created.id)).toBe(true);
-      expect(findMenu('system')?.children?.some(item => item.id === created.id)).toBe(false);
+      mock.updateMenu({ ...created, parentId: '' });
+      expect(mock.getMenuTree().find(item => item.id === created.id)?.parentId).toBe('');
+      expect(
+        mock
+          .getMenuTree()
+          .find(item => item.id === 'system')
+          ?.children?.some(item => item.id === created.id)
+      ).toBe(false);
+    });
+
+    it.each(['missing', 'accountManage', 'system'])('retains the original subtree on invalid move to %s', parentId => {
+      const snapshot = structuredClone(mock.getMenuTree());
+      const system = mock.getMenuTree().find(item => item.id === 'system')!;
+      expect(() => mock.updateMenu({ ...system, parentId })).toThrow();
+      expect(mock.getMenuTree()).toEqual(snapshot);
     });
 
     it('deletes a node from the tree', () => {
-      deleteMenu('menuManage');
-      expect(findMenu('menuManage')).toBeUndefined();
+      mock.deleteMenu('menuManage');
+      expect(
+        mock
+          .getMenuTree()
+          .find(item => item.id === 'system')
+          ?.children?.some(item => item.id === 'menuManage')
+      ).toBe(false);
     });
 
     it('filters by title and keeps unmatched parents that have hits', () => {
-      const filtered = filterMenuTree(getMenuTree(), '账号');
+      const filtered = mock.filterMenuTree(mock.getMenuTree(), '账号');
       expect(filtered.map(item => item.id)).toEqual(['system']);
       expect(filtered[0].children?.map(item => item.id)).toEqual(['accountManage']);
     });
 
     it('returns the original tree when the keyword is empty', () => {
-      expect(filterMenuTree(getMenuTree())).toBe(getMenuTree());
-    });
-
-    it('excludes a node so it cannot be chosen as its own parent', () => {
-      const tree = excludeMenuTree(getMenuTree(), 'system');
-      expect(tree.map(item => item.id)).toEqual(['home', 'template']);
-      expect(findMenu('accountManage', tree)).toBeUndefined();
+      expect(mock.filterMenuTree(mock.getMenuTree())).toBe(mock.getMenuTree());
     });
   });
 });

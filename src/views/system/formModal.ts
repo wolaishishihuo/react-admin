@@ -4,6 +4,7 @@ import type { FormInstance } from 'antd';
 import { type CSSProperties, useState } from 'react';
 
 import type { EnableStatus } from '@/apis/interface';
+import { message } from '@/hooks/useMessage';
 
 export const formModalClassName = 'system-form-modal';
 
@@ -41,7 +42,8 @@ export function useModalSubmit<T>(form: FormInstance<T>, onSubmit: (values: T) =
       await onSubmit(values);
     } catch (error) {
       // Form 展示字段错误，HTTP 层展示请求错误。失败时保持弹窗和草稿。
-      if (import.meta.env.DEV && error instanceof Error) console.error(error);
+      if (error instanceof RangeError) message.warning(error.message);
+      else if (import.meta.env.DEV && error instanceof Error) console.error(error);
     } finally {
       setSaving(false);
     }

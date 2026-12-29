@@ -2,23 +2,23 @@ import type { ProColumns } from '@ant-design/pro-components';
 import { Button, Space, Tag } from 'antd';
 
 import { AccountItem } from '@/apis/interface';
-import { BUILTIN_USERNAMES, getRoles } from '@/apis/modules/system';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 
 import StatusSwitch from '../../components/StatusSwitch';
-import { ACCOUNT_PERMS, STATUS_ENUM } from '../../constants';
+import { ACCOUNT_PERMS, BUILTIN_USERNAMES, STATUS_ENUM } from '../../constants';
 
 interface AccountColumnHandlers {
   canUpdate: boolean;
+  roleNames: Map<string, string>;
   onEdit: (record: AccountItem) => void;
   onResetPassword: (record: AccountItem) => void;
-  onDelete: (ids: string[], names: string[]) => void;
+  onDelete: (rows: AccountItem[]) => void;
   onToggleStatus: (record: AccountItem, checked: boolean) => Promise<void>;
 }
 
 export function getAccountColumns(handlers: AccountColumnHandlers): ProColumns<AccountItem>[] {
-  const { canUpdate, onEdit, onResetPassword, onDelete, onToggleStatus } = handlers;
+  const { canUpdate, roleNames, onEdit, onResetPassword, onDelete, onToggleStatus } = handlers;
 
   return [
     { title: '用户名', dataIndex: 'username', width: 140, copyable: true },
@@ -40,11 +40,10 @@ export function getAccountColumns(handlers: AccountColumnHandlers): ProColumns<A
       width: 200,
       search: false,
       render: (_, record) => {
-        const roleNameMap = Object.fromEntries(getRoles().map(item => [item.id, item.roleName]));
         if (!record.roleIds.length) return <Tag>未分配</Tag>;
         return record.roleIds.map(id => (
           <Tag key={id} color='blue'>
-            {roleNameMap[id] || id}
+            {roleNames.get(id) || id}
           </Tag>
         ));
       }
@@ -98,7 +97,7 @@ export function getAccountColumns(handlers: AccountColumnHandlers): ProColumns<A
               danger
               icon={<Icon className='text-14px' icon='ri:delete-bin-line' />}
               disabled={BUILTIN_USERNAMES.includes(record.username)}
-              onClick={() => onDelete([record.id], [record.username])}
+              onClick={() => onDelete([record])}
             >
               删除
             </Button>

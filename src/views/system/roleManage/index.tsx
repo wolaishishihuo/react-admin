@@ -1,16 +1,10 @@
 import type { ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { Button } from 'antd';
-import { type Key, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { ReqCreateRole, ReqRoleList, RoleItem } from '@/apis/interface';
-import {
-  BUILTIN_ROLE_CODES,
-  fetchGetRoleList,
-  getRoles,
-  useDeleteRolesMutation,
-  useSaveRoleMutation
-} from '@/apis/modules/system';
+import { fetchGetRoleList, useDeleteRolesMutation, useSaveRoleMutation } from '@/apis/modules/system';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 import { pagination } from '@/config/proTable';
@@ -18,7 +12,7 @@ import useAuthButton from '@/hooks/useAuthButton';
 import { message, modal } from '@/hooks/useMessage';
 import { formatDataForProTable } from '@/utils';
 
-import { ROLE_PERMS } from '../constants';
+import { ROLE_PERMS, BUILTIN_ROLE_CODES } from '../constants';
 import RoleFormModal from './components/RoleFormModal';
 import { getRoleColumns } from './config/columns';
 
@@ -26,13 +20,13 @@ const RoleManage = () => {
   const actionRef = useRef<ActionType>(undefined);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<RoleItem | null>(null);
-  const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
+  const [selectedRows, setSelectedRows] = useState<RoleItem[]>([]);
   const { hasPerm } = useAuthButton();
   const { mutateAsync: saveRole } = useSaveRoleMutation();
   const { mutateAsync: deleteRoles } = useDeleteRolesMutation();
 
   function reload() {
-    setSelectedRowKeys([]);
+    setSelectedRows([]);
     return actionRef.current?.reload();
   }
 
@@ -49,22 +43,22 @@ const RoleManage = () => {
     reload();
   }
 
-  function handleDelete(ids: string[], names: string[]) {
+  function handleDelete(rows: RoleItem[]) {
     if (!hasPerm(ROLE_PERMS.DELETE)) return;
-    const builtin = ids.some(id => BUILTIN_ROLE_CODES.includes(getRoles().find(item => item.id === id)?.roleCode || ''));
+    const builtin = rows.some(row => BUILTIN_ROLE_CODES.includes(row.roleCode));
     if (builtin) {
       message.warning('系统内置角色不可删除');
       return;
     }
     modal.confirm({
       title: '温馨提示',
-      content: `确认删除角色 ${names.map(name => `「${name}」`).join('、')} ？`,
+      content: `确认删除角色 ${rows.map(row => `「${row.roleName}」`).join('、')} ？`,
       okText: '确认',
       cancelText: '取消',
       onOk: async () => {
-        await deleteRoles(ids);
+        await deleteRoles(rows.map(row => row.id));
         message.success('删除成功');
-        reload();
+        await reload();
       }
     });
   }
@@ -77,14 +71,6 @@ const RoleManage = () => {
 
   async function requestRoles(params: ReqRoleList) {
     return formatDataForProTable(await fetchGetRoleList(params));
-  }
-
-  function handleBatchDelete() {
-    const rows = getRoles().filter(item => selectedRowKeys.includes(item.id));
-    handleDelete(
-      rows.map(item => item.id),
-      rows.map(item => item.roleName)
-    );
   }
 
   const columns = getRoleColumns({
@@ -107,7 +93,10 @@ const RoleManage = () => {
         search={{ labelWidth: 'auto' }}
         form={{ name: 'role-manage-search' }}
         pagination={pagination}
-        rowSelection={{ selectedRowKeys, onChange: setSelectedRowKeys }}
+        rowSelection={{
+          selectedRowKeys: selectedRows.map(row => row.id),
+          onChange: (_, rows) => setSelectedRows(rows)
+        }}
         request={requestRoles}
         toolBarRender={() => [
           <AuthButton key='add' authority={ROLE_PERMS.CREATE}>
@@ -118,9 +107,9 @@ const RoleManage = () => {
           <AuthButton key='delete' authority={ROLE_PERMS.DELETE}>
             <Button
               danger
-              disabled={!selectedRowKeys.length}
+              disabled={!selectedRows.length}
               icon={<Icon icon='ri:delete-bin-line' />}
-              onClick={handleBatchDelete}
+              onClick={() => handleDelete(selectedRows)}
             >
               批量删除
             </Button>

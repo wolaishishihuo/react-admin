@@ -1,13 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { fetchGetAccountList } from '@/apis/modules/system';
-import { resetSystemMock } from '@/apis/modules/system/mock';
+import { fetchGetAccountList, fetchResetAccountPassword } from '@/apis/modules/system';
 import { formatDataForProTable } from '@/utils';
 
 describe('system mock api', () => {
-  beforeEach(() => {
-    resetSystemMock();
-  });
   it('returns a ResPage that ProTable can consume', async () => {
     const page = await fetchGetAccountList({ current: 2, pageSize: 2, username: '' });
 
@@ -29,5 +25,10 @@ describe('system mock api', () => {
     const page = await fetchGetAccountList({ current: 1, pageSize: 10, username: 'tom', status: 0 });
     expect(page.total).toBe(1);
     expect(page.list[0].username).toBe('tom');
+  });
+
+  it('checks the selected account still exists before reporting a password reset', async () => {
+    await expect(fetchResetAccountPassword('5')).resolves.toBe(true);
+    await expect(fetchResetAccountPassword('missing')).resolves.toBe(false);
   });
 });

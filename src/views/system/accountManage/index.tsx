@@ -1,17 +1,16 @@
 import type { ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@ant-design/pro-components';
 import { Button } from 'antd';
-import { type Key, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { AccountItem, ReqAccountList } from '@/apis/interface';
 import {
-  BUILTIN_USERNAMES,
   fetchCreateAccount,
   fetchDeleteAccount,
   fetchGetAccountList,
   fetchResetAccountPassword,
   fetchUpdateAccount,
-  getAccounts
+  useRoleOptionsQuery
 } from '@/apis/modules/system';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
@@ -20,7 +19,7 @@ import useAuthButton from '@/hooks/useAuthButton';
 import { message, modal } from '@/hooks/useMessage';
 import { formatDataForProTable } from '@/utils';
 
-import { ACCOUNT_PERMS } from '../constants';
+import { ACCOUNT_PERMS, BUILTIN_USERNAMES } from '../constants';
 import AccountFormModal, { AccountFormValues } from './components/AccountFormModal';
 import { getAccountColumns } from './config/columns';
 
@@ -28,11 +27,12 @@ const AccountManage = () => {
   const actionRef = useRef<ActionType>(undefined);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<AccountItem | null>(null);
-  const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
+  const [selectedRows, setSelectedRows] = useState<AccountItem[]>([]);
   const { hasPerm } = useAuthButton();
+  const { data: roles = [] } = useRoleOptionsQuery();
 
   function reload() {
-    setSelectedRowKeys([]);
+    setSelectedRows([]);
     return actionRef.current?.reload();
   }
 
@@ -43,39 +43,32 @@ const AccountManage = () => {
 
   async function handleSubmit(values: AccountFormValues) {
     if (!hasPerm(current ? ACCOUNT_PERMS.UPDATE : ACCOUNT_PERMS.CREATE)) return;
-    const payload = {
-      username: values.username,
-      nickName: values.nickName,
-      gender: values.gender,
-      phone: values.phone,
-      email: values.email,
-      roleIds: values.roleIds,
-      status: values.status,
-      remark: values.remark || ''
-    };
+    const { password, ...fields } = values;
+    const payload = { ...fields, remark: fields.remark || '' };
     if (current) await fetchUpdateAccount({ ...current, ...payload });
-    else await fetchCreateAccount(payload);
+    else if (password) await fetchCreateAccount({ ...payload, password });
+    else return;
     setOpen(false);
     message.success(current ? '编辑账号成功' : '新增账号成功');
     reload();
   }
 
-  function handleDelete(ids: string[], names: string[]) {
+  function handleDelete(rows: AccountItem[]) {
     if (!hasPerm(ACCOUNT_PERMS.DELETE)) return;
-    const builtin = ids.some(id => BUILTIN_USERNAMES.includes(getAccounts().find(item => item.id === id)?.username || ''));
+    const builtin = rows.some(row => BUILTIN_USERNAMES.includes(row.username));
     if (builtin) {
       message.warning('系统内置账号不可删除');
       return;
     }
     modal.confirm({
       title: '温馨提示',
-      content: `确认删除账号 ${names.map(name => `「${name}」`).join('、')} ？`,
+      content: `确认删除账号 ${rows.map(row => `「${row.username}」`).join('、')} ？`,
       okText: '确认',
       cancelText: '取消',
       onOk: async () => {
-        await Promise.all(ids.map(id => fetchDeleteAccount(id)));
+        await Promise.all(rows.map(row => fetchDeleteAccount(row.id)));
         message.success('删除成功');
-        reload();
+        await reload();
       }
     });
   }
@@ -88,7 +81,11 @@ const AccountManage = () => {
       okText: '确认',
       cancelText: '取消',
       onOk: async () => {
-        await fetchResetAccountPassword();
+        const exists = await fetchResetAccountPassword(record.id);
+        if (!exists) {
+          message.warning('账号已不存在，请刷新后重试');
+          return;
+        }
         message.success('密码已重置为 123456');
       }
     });
@@ -104,15 +101,8 @@ const AccountManage = () => {
     return formatDataForProTable(await fetchGetAccountList(params));
   }
 
-  function handleBatchDelete() {
-    const rows = getAccounts().filter(item => selectedRowKeys.includes(item.id));
-    handleDelete(
-      rows.map(item => item.id),
-      rows.map(item => item.username)
-    );
-  }
-
   const columns = getAccountColumns({
+    roleNames: new Map(roles.map(role => [role.value, role.label])),
     canUpdate: hasPerm(ACCOUNT_PERMS.UPDATE),
     onEdit: openModal,
     onResetPassword: handleResetPassword,
@@ -133,7 +123,10 @@ const AccountManage = () => {
         search={{ labelWidth: 'auto' }}
         form={{ name: 'account-manage-search' }}
         pagination={pagination}
-        rowSelection={{ selectedRowKeys, onChange: setSelectedRowKeys }}
+        rowSelection={{
+          selectedRowKeys: selectedRows.map(row => row.id),
+          onChange: (_, rows) => setSelectedRows(rows)
+        }}
         request={requestAccounts}
         toolBarRender={() => [
           <AuthButton key='add' authority={ACCOUNT_PERMS.CREATE}>
@@ -144,9 +137,9 @@ const AccountManage = () => {
           <AuthButton key='delete' authority={ACCOUNT_PERMS.DELETE}>
             <Button
               danger
-              disabled={!selectedRowKeys.length}
+              disabled={!selectedRows.length}
               icon={<Icon icon='ri:delete-bin-line' />}
-              onClick={handleBatchDelete}
+              onClick={() => handleDelete(selectedRows)}
             >
               批量删除
             </Button>
