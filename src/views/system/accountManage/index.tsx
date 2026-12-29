@@ -20,6 +20,7 @@ import { message, modal } from '@/hooks/useMessage';
 import { formatDataForProTable } from '@/utils';
 
 import { ACCOUNT_PERMS, BUILTIN_USERNAMES } from '../constants';
+import { reportDeleteResult } from '../deleteResult';
 import AccountFormModal, { AccountFormValues } from './components/AccountFormModal';
 import { getAccountColumns } from './config/columns';
 
@@ -66,9 +67,8 @@ const AccountManage = () => {
       okText: '确认',
       cancelText: '取消',
       onOk: async () => {
-        await Promise.all(rows.map(row => fetchDeleteAccount(row.id)));
-        message.success('删除成功');
-        await reload();
+        const results = await Promise.allSettled(rows.map(row => fetchDeleteAccount(row.id)));
+        if (reportDeleteResult(results)) await reload();
       }
     });
   }

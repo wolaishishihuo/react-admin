@@ -78,8 +78,9 @@ export function useDeleteRolesMutation() {
 
   return useMutation({
     networkMode,
-    mutationFn: (ids: string[]) => Promise.all(ids.map(id => fetchDeleteRole(id))),
-    onSuccess: async () => {
+    mutationFn: (ids: string[]) => Promise.allSettled(ids.map(id => fetchDeleteRole(id))),
+    onSuccess: async results => {
+      if (results.every(result => result.status === 'rejected')) return;
       await queryClient.invalidateQueries({ queryKey: SYSTEM_QUERY_KEYS.ROLE_OPTIONS });
     }
   });

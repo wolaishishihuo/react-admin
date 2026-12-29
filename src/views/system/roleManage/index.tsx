@@ -13,6 +13,7 @@ import { message, modal } from '@/hooks/useMessage';
 import { formatDataForProTable } from '@/utils';
 
 import { ROLE_PERMS, BUILTIN_ROLE_CODES } from '../constants';
+import { reportDeleteResult } from '../deleteResult';
 import RoleFormModal from './components/RoleFormModal';
 import { getRoleColumns } from './config/columns';
 
@@ -56,9 +57,8 @@ const RoleManage = () => {
       okText: '确认',
       cancelText: '取消',
       onOk: async () => {
-        await deleteRoles(rows.map(row => row.id));
-        message.success('删除成功');
-        await reload();
+        const results = await deleteRoles(rows.map(row => row.id));
+        if (reportDeleteResult(results)) await reload();
       }
     });
   }

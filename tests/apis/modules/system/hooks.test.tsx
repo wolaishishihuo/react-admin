@@ -77,6 +77,23 @@ describe('system queries and mutations', () => {
     await waitFor(() => expect(result.current.menus.data?.some(item => item.id === home.id)).toBe(false));
   });
 
+  it('refreshes role options for partial batch success and reports both outcomes', async () => {
+    const { result } = renderHook(
+      () => ({
+        roles: hooks.useRoleOptionsQuery(),
+        remove: hooks.useDeleteRolesMutation()
+      }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(result.current.roles.isSuccess).toBe(true));
+    vi.spyOn(await import('@/apis/modules/system/api'), 'fetchDeleteRole').mockRejectedValueOnce(new Error('rejected'));
+    await act(async () => {
+      const results = await result.current.remove.mutateAsync(['2', '3']);
+      expect(results.map(item => item.status)).toEqual(['rejected', 'fulfilled']);
+    });
+    await waitFor(() => expect(result.current.roles.data?.map(role => role.value)).toEqual(['1', '2']));
+  });
+
   it('fetches role options and refreshes them after creating or deleting a role', async () => {
     const wrapper = createWrapper();
     const { result } = renderHook(
