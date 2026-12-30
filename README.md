@@ -21,9 +21,10 @@ React Admin 一款基于 React 19、React-Router v7、TanStack Query v5、Zustan
 - 使用 Oxc（`oxlint` + `oxfmt`）统一代码静态检查（含 `unocss/order`）与极速格式化
 - 使用 husky、lint-staged、commitlint、czg、cz-git 规范代码提交信息
 
-### 构建预览
+### 构建预览与提交
 
 - 发布前执行 `pnpm build:pro && pnpm preview`。`pnpm preview` 只预览已有的 `dist/`，修改源码或环境配置后需重新构建。
+- 用 `git add <文件路径>` 暂存文件，或用 `git add -p` 选择改动片段。执行 `git diff --cached` 核对后，运行 `pnpm commit` 交互式提交。按功能分批提交后，再按需执行 `git push`。
 
 ### 资源与演示数据
 

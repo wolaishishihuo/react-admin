@@ -33,7 +33,7 @@
     "format:check": "oxfmt --check .",
     "lint:lint-staged": "lint-staged",
     "prepare": "husky",
-    "commit": "git add -A && czg && git push"
+    "commit": "czg"
   },
   "dependencies": {
     "@ant-design/happy-work-theme": "^2.0.0",
