@@ -12,9 +12,12 @@ export default defineConfig(({ mode }: ConfigEnv): UserConfig => {
   const root = process.cwd();
   const env = loadEnv(mode, root);
   const viteEnv = wrapperEnv(env);
+  const base = viteEnv.VITE_PUBLIC_PATH;
+  // React Router 跳转时会合并重复斜杠，站内资源和 History 路由需使用同一目录。
+  const localHistory = viteEnv.VITE_ROUTER_MODE === 'history' && /^\/(?!\/)/.test(base);
 
   return {
-    base: viteEnv.VITE_PUBLIC_PATH,
+    base: localHistory ? base.replace(/\/{2,}/g, '/') : base,
     define: { __RI_ICONS__: JSON.stringify(getStaticIcons(root)) },
     root,
     resolve: {

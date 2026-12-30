@@ -54,7 +54,8 @@ function renderRouter(client = createQueryClient()) {
 describe('RouterProvider router lifecycle', () => {
   beforeEach(() => {
     disposeSpies.length = 0;
-    window.history.replaceState(null, '', '#/home/index');
+    vi.stubEnv('VITE_ROUTER_MODE', 'hash');
+    window.history.replaceState(null, '', '/#/home/index');
     useUserStore.setState({ token: '', refreshToken: '', sessionId: '' });
     useAuthStore.setState({ authMenuList: [], flatMenuList: [], showMenuList: [], authButtons: [] });
     useTabsStore.setState({ tabsList: [] });
@@ -62,8 +63,40 @@ describe('RouterProvider router lifecycle', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllEnvs();
     document.documentElement.removeAttribute('style');
     document.documentElement.classList.remove('dark');
+  });
+
+  it.each([
+    ['history', '/', ''],
+    ['history', '/admin/', '/admin'],
+    ['history', '/tools/app/', '/tools/app'],
+    ['hash', '/admin/', '/admin/#']
+  ])('keeps %s navigation under %s through login and expiry', async (mode, base, prefix) => {
+    vi.stubEnv('VITE_ROUTER_MODE', mode);
+    vi.stubEnv('BASE_URL', base);
+    const from = '/reports/Ab%2BC?q=a%2Fb#detail';
+    window.history.replaceState(null, '', prefix + from);
+    renderRouter();
+
+    expect(await screen.findByText('login-page')).toBeInTheDocument();
+    expect(window.location.href).toBe(window.location.origin + prefix + '/login');
+    expect(window.history.state.usr.from).toBe(from);
+
+    act(() => {
+      useUserStore.getState().setTokens('valid', 'refresh');
+      useAuthStore.getState().setAuthMenuList([{ path: '/reports/:id', element: '/home/index' }]);
+    });
+    expect(await screen.findByText('home-page')).toBeInTheDocument();
+    expect(window.location.href).toBe(window.location.origin + prefix + from);
+
+    act(() => {
+      clearAuthSession('expired');
+    });
+    expect(await screen.findByText('login-page')).toBeInTheDocument();
+    expect(window.location.href).toBe(window.location.origin + prefix + '/login');
+    expect(window.history.state.usr.from).toBe(from);
   });
 
   it.each(['/LOGIN/', '/home/index'])(

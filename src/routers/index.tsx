@@ -13,15 +13,14 @@ import { getSessionKey, useAuthStore, useUserStore } from '@/stores';
 
 import { convertToDynamicRouterFormat } from './helper/ConvertRouter';
 import { initPermissions } from './helper/initPermissions';
+import { getHistoryBasename } from './helper/location';
 import RouterGuard from './helper/RouterGuard';
 import type { RouteObjectType } from './interface';
 import { staticRouter } from './modules/staticRouter';
 
-const createRouter = import.meta.env.VITE_ROUTER_MODE === RouterModeEnum.HASH ? createHashRouter : createBrowserRouter;
-
 function createAppRouter(menus: RouteObjectType[] | null) {
   const dynamic = menus ? convertToDynamicRouterFormat(menus) : [];
-  return createRouter([
+  const routes: RouteObject[] = [
     {
       element: (
         <RouterGuard>
@@ -37,7 +36,10 @@ function createAppRouter(menus: RouteObjectType[] | null) {
         { path: '*', element: menus ? <NotFound /> : <Loading /> }
       ]
     }
-  ]);
+  ];
+  return import.meta.env.VITE_ROUTER_MODE === RouterModeEnum.HASH
+    ? createHashRouter(routes)
+    : createBrowserRouter(routes, { basename: getHistoryBasename() });
 }
 
 const RouterProvider = () => {
@@ -50,7 +52,7 @@ const RouterProvider = () => {
   const flatMenuList = useAuthStore(state => state.flatMenuList);
   const menus = token && flatMenuList.length ? flatMenuList : null;
   const hadWorkspace = useRef(!!menus);
-  const [active, setActive] = useState<{ menus: typeof menus; router: ReturnType<typeof createRouter> }>();
+  const [active, setActive] = useState<{ menus: typeof menus; router: ReturnType<typeof createAppRouter> }>();
 
   // 创建路由会监听浏览器历史。菜单更换和卸载时同步释放旧实例，包括 StrictMode 的试挂载。
   useLayoutEffect(() => {

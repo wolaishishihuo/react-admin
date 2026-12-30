@@ -77,10 +77,17 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
     http.cancelAllRequests();
   });
 
-  it.each(['hash', 'history'])('restores the %s address only for expired sessions', async mode => {
+  it.each([
+    ['hash', '/', '/#'],
+    ['history', '/', ''],
+    ['history', '/system/', '/system'],
+    ['history', '/sys/', ''],
+    ['history', 'https://cdn.example.org/assets/', '']
+  ])('restores the %s address with base %s only for expired sessions', async (mode, base, prefix) => {
     vi.stubEnv('VITE_ROUTER_MODE', mode);
+    vi.stubEnv('BASE_URL', base);
     const from = '/system/accountManage?id=42#profile';
-    window.history.replaceState(null, '', mode === 'hash' ? '/#' + from : from);
+    window.history.replaceState(null, '', prefix + from);
     useUserStore.setState({ refreshToken: '' });
     useGlobalStore.setState({ maximize: true });
     http.service.defaults.adapter = async config => {

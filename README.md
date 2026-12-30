@@ -27,6 +27,10 @@ React Admin 一款基于 React 19、React-Router v7、TanStack Query v5、Zustan
 - 发布前执行 `pnpm build:pro && pnpm preview`。`pnpm preview` 只预览已有的 `dist/`，修改源码或环境配置后需重新构建。
 - 用 `git add <文件路径>` 暂存文件，或用 `git add -p` 选择改动片段。执行 `git diff --cached` 核对后，运行 `pnpm commit` 交互式提交。按功能分批提交后，再按需执行 `git push`。
 
+### 部署路径
+
+- 部署到 `/admin/` 时，构建前设置 `VITE_PUBLIC_PATH=/admin/`。使用 `VITE_ROUTER_MODE=history` 时，服务器需将该目录内未匹配静态文件的页面请求回退到 `/admin/index.html`。默认 Hash 模式的地址形如 `/admin/#/home/index`。两种模式的菜单路径都保持 `/home/index`。
+
 ### 资源与演示数据
 
 - 图标统一使用 `<Icon icon="ri:home-line" />`。Vite 启动或构建时扫描 `src` 中的 TS、TSX、JSON 文件，预注册静态图标。首次遇到其他 `ri:*` 名称时才加载本地全集，无需 CDN 或手动维护清单。
