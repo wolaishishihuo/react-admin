@@ -33,6 +33,7 @@ import { BarChart, KLineChart, LineChart, MapChart } from '@/components/Echarts/
 - 柱、线、散点、雷达、K 线和趋势卡中的 `0` 是有效数据。没有记录或所有系列都没有观测值才自动显示空态；双向柱只有两侧都无数据才为空。业务若约定全零为空，由页面计算后传 `isEmpty`。
 - 饼图、环形图及环形卡片用于展示占比，数据全零时仍显示空态。正负值如何转成比例属于调用侧业务契约，组件不擅自转换。
 - 折线坐标覆盖正负数据并包含零；单系列柱也支持 `colors`，不传时保留主题渐变。每系列 `showAreaColor` 优先于全局配置，透明度 `0` 会原样使用。
+- 地图按省级行政区全名匹配 `mapData`。只传部分地区时，底图会补齐缺少的行政代码和级别，未上报的地区保留空值。`onRegionClick` 返回名称、行政代码和级别。
 - 省略 `selectedRegion` 时支持点击选择和取消，`mapData[].selected` 可指定初始选区。传入地区名后由页面控制选区，传空字符串清空。需要点击切换时，在 `onRegionClick` 中更新 `selectedRegion`。
 
 ## 主题与生命周期
@@ -41,7 +42,7 @@ import { BarChart, KLineChart, LineChart, MapChart } from '@/components/Echarts/
 - 页面不直接导入 ECharts，也不另写颜色。个性化图表通过公共 ECharts 容器和主题扩展；可复用图形加入 `charts/`。
 - 容器进入可视范围且尺寸非零时初始化；通过原生 `ResizeObserver` 统一观察容器变化，不额外订阅布局 store 或重复监听窗口 resize。`isResize` 只控制已有实例自动调尺寸，切换时保留实例和交互。React Activity 隐藏和卸载时清理实例、观察器、计时器，恢复后重新初始化。
 - option 的 memo 用于避免无关渲染重复调用第三方 `setOption`；保持依赖完整，新增配置时同步更新依赖。它不负责保证实例存活，实例生命周期由 ref 和 effect 管理。
-- 所有基础图表支持 `loading` 和 `isEmpty`。地图 GeoJSON 独立异步加载；加载失败明确显示错误，与「暂无数据」区分。`mapData` 可提供区域数据，`selectedRegion` 控制区域，`onRegionClick` 返回名称、行政代码与级别。
+- 所有基础图表支持 `loading` 和 `isEmpty`。地图 GeoJSON 独立异步加载，加载失败明确显示错误，与「暂无数据」区分。
 - 引擎入口只注册当前实际使用的图表与组件。新增仪表盘、标线、工具箱等能力时，在 `config/index.ts` 显式补对应注册；仅扩展 `ECOption` 配置不会自动注册运行时模块。
 
 ## 有意修正的参考行为

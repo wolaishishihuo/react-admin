@@ -1,5 +1,5 @@
 import type { ECElementEvent, EChartsType } from 'echarts/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import echarts from '../config';
 import { useThemedOption } from '../useChartTheme';
@@ -20,6 +20,21 @@ export interface MapChartProps extends BaseChartProps {
 const EMPTY_DATA: MapDatum[] = [];
 const EMPTY_SCATTER: MapScatterDatum[] = [];
 
+function mergeMapData(regions: MapDatum[] | null, mapData: MapDatum[]) {
+  if (!regions) return EMPTY_DATA;
+  if (!mapData.length) return regions.map(region => ({ ...region, value: 0 }));
+
+  // 保留业务数据的顺序和点击索引，未上报的地区只补底图信息。
+  const remaining = new Map(regions.map(region => [region.name, region]));
+  const data = mapData.map(item => {
+    const region = remaining.get(item.name);
+    if (!region) return item;
+    remaining.delete(item.name);
+    return { ...item, adcode: item.adcode ?? region.adcode, level: item.level ?? region.level };
+  });
+  return data.concat([...remaining.values()]);
+}
+
 const MapChart = (props: MapChartProps) => {
   const {
     mapData = EMPTY_DATA,
@@ -37,7 +52,8 @@ const MapChart = (props: MapChartProps) => {
   const [regions, setRegions] = useState<MapDatum[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const chart = useRef<EChartsType | null>(null);
-  const data = mapData.length ? mapData : regions || EMPTY_DATA;
+  // 保持 option 依赖稳定，避免无关渲染触发 ECharts 更新。
+  const data = useMemo(() => mergeMapData(regions, mapData), [regions, mapData]);
   const option = useThemedOption(
     theme => buildMapOption(theme, { data, selectedRegion, showLabels, showScatter, scatterData }),
     [data, selectedRegion, showLabels, showScatter, scatterData]
@@ -72,8 +88,7 @@ const MapChart = (props: MapChartProps) => {
           geo.features.map(feature => ({
             name: feature.properties.name,
             adcode: feature.properties.adcode,
-            level: feature.properties.level,
-            value: 0
+            level: feature.properties.level
           }))
         );
       })

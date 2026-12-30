@@ -78,3 +78,35 @@ it('switches and clears controlled regions on one map, preserving native selecti
   expectSelection(chart, '天津市');
   expect(echarts.init).toHaveBeenCalledOnce();
 });
+
+it('keeps region metadata for sparse map values and respects caller overrides', async () => {
+  const onRegionClick = vi.fn();
+  const data = [{ name: '北京市', value: 2 }];
+  const view = render(<MapChart mapData={data} selectedRegion='天津市' onRegionClick={onRegionClick} />);
+  const chart = await waitForMap();
+  clickRegion(chart, 116.4, 39.9);
+  expect(onRegionClick).toHaveBeenLastCalledWith({ name: '北京市', adcode: '110000', level: 'province' });
+  clickRegion(chart, 117.2, 39.12);
+  expect(onRegionClick).toHaveBeenLastCalledWith({ name: '天津市', adcode: '120000', level: 'province' });
+  expectSelection(chart, '天津市');
+  const option = chart.getOption();
+  const series = (option.series as MapSeriesOption[])[0];
+  expect(series.data?.[0]).toMatchObject({ name: '北京市', value: 2 });
+  expect(series.data?.[1]).toMatchObject({ name: '天津市' });
+  expect(series.data?.[1]).not.toHaveProperty('value');
+  const [{ formatter }] = option.tooltip as { formatter: (item: { name: string }) => string }[];
+  expect(formatter({ name: '天津市' })).toContain('120000');
+  expect(data).toEqual([{ name: '北京市', value: 2 }]);
+
+  const custom = [{ name: '天津市', value: 0, adcode: 0, level: 'custom' }];
+  view.rerender(<MapChart mapData={custom} selectedRegion='天津市' onRegionClick={onRegionClick} />);
+  expectSelection(chart, '天津市');
+  // 取消另一地区的选中，检查引擎上报的天津索引是否也跟随数据重排。
+  const selection = vi.fn();
+  chart.on('selectchanged', selection);
+  chart.dispatchAction({ type: 'unselect', seriesIndex: 0, name: '北京市' });
+  expect(selection.mock.calls[0][0].selected).toEqual([{ seriesIndex: 0, dataIndex: [0] }]);
+  clickRegion(chart, 117.2, 39.12);
+  expect(onRegionClick).toHaveBeenLastCalledWith({ name: '天津市', adcode: '0', level: 'custom' });
+  expect((chart.getOption().series as MapSeriesOption[])[0].data?.[0]).toMatchObject(custom[0]);
+});
