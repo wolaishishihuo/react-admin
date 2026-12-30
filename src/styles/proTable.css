@@ -34,17 +34,24 @@
 
 /* antd 6 Spin: no .ant-spin-nested-loading; pagination is a sibling of .ant-table */
 .ant-pro-table-scroll {
+  container: pro-table / size;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
   .ant-pro-table-search {
     flex: none;
     margin-block-end: 10px;
   }
+  /* 搜索表单按卡片内宽换行，直接跟随它的布局，避免边框造成断点偏差。 */
+  @container pro-table (height >= 540px) {
+    &:not(:has(.ant-pro-table-search .ant-form-vertical)) .ant-pro-card:last-child {
+      flex: 1;
+    }
+  }
   .ant-pro-card:last-child {
-    flex: 1;
+    flex: 1 0 auto;
     min-height: 0;
     overflow: hidden;
     .ant-pro-card-body {

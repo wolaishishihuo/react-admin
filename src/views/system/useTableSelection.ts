@@ -48,7 +48,12 @@ export function useTableSelection<T extends { id: string }>() {
       onLoad,
       onSubmit: clearSelection,
       onReset: clearSelection,
-      onChange: clearSelection,
+      onChange() {
+        clearSelection();
+        // 小窗口滚动的是整个列表，antd 默认只重置表体内部的滚动位置。
+        const action = actionRef.current;
+        if (action?.nativeElement?.scrollTop) action.scrollTo?.({ index: 0 });
+      },
       rowSelection: {
         selectedRowKeys: selectedRows.map(row => row.id),
         onChange: (_keys: Key[], rows: T[]) => setSelectedRows(rows)

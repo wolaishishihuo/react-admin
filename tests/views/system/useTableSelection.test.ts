@@ -41,6 +41,20 @@ describe('system table selection', () => {
     expect(result.current.selectedRows).toEqual([]);
   });
 
+  it('returns to the first row after paging only when the whole list has scrolled', () => {
+    const { result } = renderHook(() => useTableSelection());
+    const { actionRef, onChange } = result.current.tableProps;
+    const nativeElement = document.createElement('div');
+    const scrollTo = vi.fn();
+    const action: Partial<ActionType> = { nativeElement, scrollTo };
+    actionRef.current = action as ActionType;
+    act(() => onChange());
+    expect(scrollTo).not.toHaveBeenCalled();
+    nativeElement.scrollTop = 300;
+    act(() => onChange());
+    expect(scrollTo).toHaveBeenCalledWith({ index: 0 });
+  });
+
   it('refreshes only successful late deletions without reporting them or clearing a new selection', async () => {
     const { result } = renderHook(() => useTableSelection());
     const { onDeleteResult, tableProps } = result.current;
