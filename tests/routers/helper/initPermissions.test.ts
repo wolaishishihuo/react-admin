@@ -164,4 +164,20 @@ describe('initPermissions', () => {
     expect(useUserStore.getState().refreshToken).toBe('refresh-B');
     expect(useUserStore.getState().userInfo.name).toBe('user-B');
   });
+
+  it('keeps a remote renewal if the old permission request fails before the storage event', async () => {
+    const user = deferred<{ name: string; buttons: string[] }>();
+    mockGetCurrentUser.mockReturnValueOnce(user.promise);
+    mockGetAuthMenuList.mockResolvedValue([]);
+    useUserStore.getState().setTokens('old', 'refresh');
+    const pending = initPermissions('old');
+    const key = getStorageKey('user');
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    saved.state.token = 'renewed';
+    localStorage.setItem(key, JSON.stringify(saved));
+    user.reject(new Error('offline'));
+    await expect(pending).rejects.toThrow('offline');
+    expect(useUserStore.getState().token).toBe('renewed');
+    expect(localStorage.getItem(key)).toBe(JSON.stringify(saved));
+  });
 });

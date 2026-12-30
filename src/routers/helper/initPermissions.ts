@@ -22,9 +22,13 @@ export function initPermissions(token: string): Promise<boolean> {
 }
 
 async function loadPermissions(token: string, signal: AbortSignal) {
+  function isCurrent() {
+    return !signal.aborted && http.syncSession() && useUserStore.getState().token === token;
+  }
+
   try {
     const [currentUser, menuList] = await Promise.all([fetchGetCurrentUser(), fetchGetAuthMenuList()]);
-    if (signal.aborted || !http.syncSession() || useUserStore.getState().token !== token) return false;
+    if (!isCurrent()) return false;
 
     if (!menuList.length) {
       notification.warning({
@@ -44,7 +48,7 @@ async function loadPermissions(token: string, signal: AbortSignal) {
     }
     return true;
   } catch (error) {
-    if (!signal.aborted && useUserStore.getState().token === token) clearAuthSession();
+    if (isCurrent()) clearAuthSession();
     throw error;
   }
 }
