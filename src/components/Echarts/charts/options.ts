@@ -121,6 +121,16 @@ function areaFill(color: string, start = 0.2, end = 0.02) {
   };
 }
 
+function lineMarker(pointCount: number, symbol: LineSeries['symbol'], symbolSize: number) {
+  const singlePoint = pointCount === 1;
+  return {
+    symbol: symbol ?? (singlePoint ? 'circle' : 'none'),
+    symbolSize,
+    // 类目较密时，ECharts 的 auto 会随隐藏的轴标签一起略过唯一的点。
+    showAllSymbol: singlePoint ? true : 'auto'
+  };
+}
+
 export function buildLineOption(input: {
   theme: ChartTheme;
   data: number[] | LineSeries[];
@@ -154,8 +164,7 @@ export function buildLineOption(input: {
           type: 'line' as const,
           data: item.data,
           smooth: item.smooth ?? smooth,
-          symbol: item.symbol ?? symbol,
-          symbolSize: item.symbolSize ?? symbolSize,
+          ...lineMarker(item.data.length, item.symbol ?? symbol, item.symbolSize ?? symbolSize),
           lineStyle: { width: item.lineWidth ?? lineWidth, color },
           itemStyle: { color },
           areaStyle: showArea
@@ -169,8 +178,7 @@ export function buildLineOption(input: {
           type: 'line' as const,
           data,
           smooth,
-          symbol,
-          symbolSize,
+          ...lineMarker(data.length, symbol, symbolSize),
           lineStyle: { width: lineWidth, color: colorAt(theme, colors, 0) },
           itemStyle: { color: colorAt(theme, colors, 0) },
           areaStyle: showAreaColor ? areaFill(colorAt(theme, colors, 0)) : undefined,
@@ -178,10 +186,18 @@ export function buildLineOption(input: {
         }
       ];
 
+  // 隐藏坐标标签后首个类目贴着画布左缘，给单点标记留出半径。
+  let left = 0;
+  if (!flags.showAxisLabel) {
+    for (const item of series) {
+      if (item.data.length === 1 && item.symbol !== 'none') left = Math.max(left, item.symbolSize / 2);
+    }
+  }
+
   return {
     animationDuration: 1300,
     animationDurationUpdate: 1300,
-    grid: gridWithLegend(showLegend, flags.legendPosition, { top: 15, right: 15, left: 0 }),
+    grid: gridWithLegend(showLegend, flags.legendPosition, { left }),
     tooltip: flags.showTooltip ? tooltipStyle(theme) : { show: false },
     legend: showLegend ? legendStyle(theme, flags.legendPosition) : undefined,
     xAxis: {
@@ -354,8 +370,12 @@ export function buildRadarOption(input: {
 }
 
 export function buildSparkLineOption(theme: ChartTheme, data: number[], showArea: boolean, color?: string): ECOption {
+  const singlePoint = data.length === 1;
+  // 单点落在纵轴端点，给圆点留出半径，避免被画布裁切。
+  const inset = singlePoint ? 4 : 0;
+  const lineColor = color || theme.colors[0];
   return {
-    grid: { top: 0, right: 0, bottom: 0, left: 0 },
+    grid: { top: inset, right: 0, bottom: inset, left: 0 },
     xAxis: { type: 'category', show: false, boundaryGap: false },
     yAxis: { type: 'value', show: false },
     series: [
@@ -363,8 +383,11 @@ export function buildSparkLineOption(theme: ChartTheme, data: number[], showArea
         type: 'line',
         data,
         smooth: true,
-        showSymbol: false,
-        lineStyle: { width: 3, color: color || theme.colors[0] },
+        showSymbol: singlePoint,
+        symbol: 'circle',
+        symbolSize: 6,
+        itemStyle: { color: lineColor },
+        lineStyle: { width: 3, color: lineColor },
         areaStyle: showArea ? areaFill(color || theme.primary, 0.2, 0.01) : undefined
       }
     ]

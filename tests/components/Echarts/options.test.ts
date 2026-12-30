@@ -1,6 +1,6 @@
 import type { BarSeriesOption, LineSeriesOption } from 'echarts';
 import { SVGRenderer } from 'echarts/renderers';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { buildDualBarOption, buildKLineOption } from '@/components/Echarts/charts/advancedOptions';
 import { buildMapOption } from '@/components/Echarts/charts/mapOption';
@@ -105,6 +105,28 @@ describe('Art chart behavior', () => {
       min: -1,
       max: 0
     });
+  });
+
+  it('defaults markers per line and respects explicit series and chart symbols', () => {
+    const data = [
+      { name: 'A', data: [0] },
+      { name: 'B', data: [1, 2] },
+      { name: 'C', data: [3], symbol: 'none' as const },
+      { name: 'D', data: [4], symbol: 'diamond' as const, symbolSize: 9 }
+    ];
+    expect(buildLineOption({ ...lineInput, data, symbol: undefined }).series).toMatchObject([
+      { symbol: 'circle', symbolSize: 6 },
+      { symbol: 'none' },
+      { symbol: 'none' },
+      { symbol: 'diamond', symbolSize: 9 }
+    ]);
+    expect(buildLineOption({ ...lineInput, data, symbol: 'rect' }).series).toMatchObject([
+      { symbol: 'rect' },
+      { symbol: 'rect' },
+      { symbol: 'none' },
+      { symbol: 'diamond' }
+    ]);
+    expect(buildLineOption({ ...lineInput, data: [0], symbol: 'none' }).series).toMatchObject([{ symbol: 'none' }]);
   });
 
   it('honors per-series area disabling and zero opacity', () => {
@@ -221,52 +243,96 @@ describe('Art chart behavior', () => {
   });
 });
 
+function createSvgChart(width = 500, height = 300) {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    measureText: (text: string) => ({ width: text.length * 7 })
+  } as unknown as CanvasRenderingContext2D);
+  echarts.use(SVGRenderer);
+  const chart = echarts.init(undefined, undefined, { renderer: 'svg', ssr: true, width, height });
+  onTestFinished(() => chart.dispose());
+  return chart;
+}
+
 describe('real ECharts option updates', () => {
-  it('clears area fill and stack, and does not carry a removed series name into single-series mode', () => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      measureText: (text: string) => ({ width: text.length * 7 })
-    } as unknown as CanvasRenderingContext2D);
-    echarts.use(SVGRenderer);
-    const chart = echarts.init(undefined, undefined, { renderer: 'svg', ssr: true, width: 500, height: 300 });
-    try {
-      const area = { ...buildLineOption(lineInput), animation: false };
-      applyChartOption(chart, area);
-      const unfilled = { ...buildLineOption({ ...lineInput, showAreaColor: false }), animation: false };
-      applyChartOption(chart, unfilled, undefined, area);
-      expect(chart.getOption().series).toMatchObject([{ areaStyle: undefined }, { areaStyle: undefined }]);
-      const withoutTooltip = { ...buildLineOption({ ...lineInput, flags: { ...flags, showTooltip: false } }), animation: false };
-      applyChartOption(chart, withoutTooltip, undefined, unfilled);
-      applyChartOption(chart, area, undefined, withoutTooltip);
-      expect(chart.getOption().tooltip).toMatchObject([{ show: true }]);
-      const line = { ...buildLineOption({ ...lineInput, data: [2, 4], showAreaColor: false }), animation: false };
-      applyChartOption(chart, line, undefined, area);
-      expect(chart.getOption().series).toMatchObject([{ areaStyle: undefined }]);
-      expect((chart.getOption().series as LineSeriesOption[])[0].name).not.toBe('销售');
-      const barInput = {
-        theme,
-        data: [{ name: 'A', data: [1, 2] }],
-        xAxisData: ['A', 'B'],
-        barWidth: '40%',
-        borderRadius: 0,
-        flags
-      };
-      const stacked = { ...buildBarOption({ ...barInput, stack: true }), animation: false };
-      applyChartOption(chart, stacked, undefined, line);
-      const unstacked = { ...buildBarOption({ ...barInput, stack: false }), animation: false };
-      applyChartOption(chart, unstacked, undefined, stacked);
-      expect((chart.getOption().series as BarSeriesOption[])[0].stack).toBeFalsy();
-    } finally {
-      chart.dispose();
-      vi.restoreAllMocks();
+  it('leaves room for a single point when another series supplies the categories', () => {
+    const chart = createSvgChart(240, 160);
+    const option = buildLineOption({
+      ...lineInput,
+      data: [
+        { name: 'A', data: [7] },
+        { name: 'B', data: [1, 2, 3] }
+      ],
+      xAxisData: [],
+      symbol: undefined,
+      flags: { ...flags, showAxisLabel: false, showLegend: false }
+    });
+    applyChartOption(chart, { ...option, animation: false });
+    expect(chart.convertToPixel({ xAxisIndex: 0 }, 0)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(['line', 'line with hidden labels', 'sparkline'])('shows a marker only for single-point %s updates', kind => {
+    const chart = createSvgChart(240, 60);
+    const color = '#123456';
+    const hiddenLabels = kind === 'line with hidden labels';
+    const xAxisData = hiddenLabels ? Array.from({ length: 40 }, (_, i) => String(i)) : [];
+    let previous: ECOption | undefined;
+    for (const data of [[0], [7, 8], [7], [-7]]) {
+      const option =
+        kind === 'sparkline'
+          ? buildSparkLineOption(theme, data, true, color)
+          : buildLineOption({
+              ...lineInput,
+              data,
+              xAxisData,
+              symbol: undefined,
+              colors: [color],
+              flags: { ...flags, showAxisLabel: !hiddenLabels }
+            });
+      const next = { ...option, animation: false };
+      applyChartOption(chart, next, undefined, previous);
+      previous = next;
+      expect(chart.renderToSVGString().includes(`fill="${color}"`)).toBe(data.length === 1);
+      const x = chart.convertToPixel({ xAxisIndex: 0 }, 0);
+      const y = chart.convertToPixel({ yAxisIndex: 0 }, data[0]);
+      const radius = data.length === 1 ? 3 : 0;
+      expect(x).toBeGreaterThanOrEqual(radius);
+      expect(y).toBeGreaterThanOrEqual(radius);
+      expect(y).toBeLessThanOrEqual(chart.getHeight() - radius);
     }
   });
 
+  it('clears area fill and stack, and does not carry a removed series name into single-series mode', () => {
+    const chart = createSvgChart();
+    const area = { ...buildLineOption(lineInput), animation: false };
+    applyChartOption(chart, area);
+    const unfilled = { ...buildLineOption({ ...lineInput, showAreaColor: false }), animation: false };
+    applyChartOption(chart, unfilled, undefined, area);
+    expect(chart.getOption().series).toMatchObject([{ areaStyle: undefined }, { areaStyle: undefined }]);
+    const withoutTooltip = { ...buildLineOption({ ...lineInput, flags: { ...flags, showTooltip: false } }), animation: false };
+    applyChartOption(chart, withoutTooltip, undefined, unfilled);
+    applyChartOption(chart, area, undefined, withoutTooltip);
+    expect(chart.getOption().tooltip).toMatchObject([{ show: true }]);
+    const line = { ...buildLineOption({ ...lineInput, data: [2, 4], showAreaColor: false }), animation: false };
+    applyChartOption(chart, line, undefined, area);
+    expect(chart.getOption().series).toMatchObject([{ areaStyle: undefined }]);
+    expect((chart.getOption().series as LineSeriesOption[])[0].name).not.toBe('销售');
+    const barInput = {
+      theme,
+      data: [{ name: 'A', data: [1, 2] }],
+      xAxisData: ['A', 'B'],
+      barWidth: '40%',
+      borderRadius: 0,
+      flags
+    };
+    const stacked = { ...buildBarOption({ ...barInput, stack: true }), animation: false };
+    applyChartOption(chart, stacked, undefined, line);
+    const unstacked = { ...buildBarOption({ ...barInput, stack: false }), animation: false };
+    applyChartOption(chart, unstacked, undefined, stacked);
+    expect((chart.getOption().series as BarSeriesOption[])[0].stack).toBeFalsy();
+  });
+
   it('removes deleted series and components while retaining legend choices and user zoom', () => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-      measureText: (text: string) => ({ width: text.length * 7 })
-    } as unknown as CanvasRenderingContext2D);
-    echarts.use(SVGRenderer);
-    const chart = echarts.init(undefined, undefined, { renderer: 'svg', ssr: true, width: 500, height: 300 });
+    const chart = createSvgChart();
     const first: ECOption = {
       animation: false,
       xAxis: { type: 'category', data: ['A', 'B'] },
@@ -289,7 +355,5 @@ describe('real ECharts option updates', () => {
     expect(resolved.title).toHaveLength(0);
     expect(resolved.legend).toMatchObject([{ selected: { A: false } }]);
     expect(resolved.dataZoom).toMatchObject([{ start: 20, end: 70 }]);
-    chart.dispose();
-    vi.restoreAllMocks();
   });
 });

@@ -33,6 +33,7 @@ import { BarChart, KLineChart, LineChart, MapChart } from '@/components/Echarts/
 - 柱、线、散点、雷达、K 线和趋势卡中的 `0` 是有效数据。没有记录或所有系列都没有观测值才自动显示空态；双向柱只有两侧都无数据才为空。业务若约定全零为空，由页面计算后传 `isEmpty`。
 - 饼图、环形图及环形卡片用于展示占比，数据全零时仍显示空态。正负值如何转成比例属于调用侧业务契约，组件不擅自转换。
 - 折线坐标覆盖正负数据并包含零；单系列柱也支持 `colors`，不传时保留主题渐变。每系列 `showAreaColor` 优先于全局配置，透明度 `0` 会原样使用。
+- 折线和趋势卡在单个系列只有一个数据点时默认显示圆点，多点时默认隐藏标记。`LineChart` 的系列 `symbol` 优先于图表级设置，显式传 `'none'` 会隐藏单点。
 - 地图按省级行政区全名匹配 `mapData`。只传部分地区时，底图会补齐缺少的行政代码和级别，未上报的地区保留空值。`onRegionClick` 返回名称、行政代码和级别。
 - 省略 `selectedRegion` 时支持点击选择和取消，`mapData[].selected` 可指定初始选区。传入地区名后由页面控制选区，传空字符串清空。需要点击切换时，在 `onRegionClick` 中更新 `selectedRegion`。
 
@@ -55,5 +56,7 @@ import { BarChart, KLineChart, LineChart, MapChart } from '@/components/Echarts/
 ## 验证
 
 自动回归：`pnpm exec vitest run tests/components/Echarts`。覆盖真实 ECharts 的系列删除、面积和堆叠切换、图例选择与用户缩放保留，以及组件的零值、空态、错误、容器 resize、回调更新和 Activity / StrictMode 清理。负数范围、大数组、配色覆盖、面积开关与透明度、首次动画和地图标记也有回归用例。
+
+单点折线、地图选区切换与清空、部分地区数据的提示和点击回调通过真实 SVG 实例验证。
 
 类型检查：`pnpm type:check`；修改代码后针对受影响文件执行 `pnpm exec oxlint <文件...>`；调整引擎注册或资源集成时执行 `pnpm build:pro`。视觉与动画仍需在浏览器核查，单元测试不证明像素一致或动画全过程一致。

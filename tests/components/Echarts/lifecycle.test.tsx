@@ -214,6 +214,14 @@ describe('chart data semantics', () => {
     expect(mocked.init).toHaveBeenCalledOnce();
   });
 
+  it('marks a single zero unless the caller disables symbols', () => {
+    const view = render(<LineChart data={[0]} />);
+    const chart = mocked.init.mock.results[0].value;
+    expect(chart.setOption.mock.calls.at(-1)![0]).toMatchObject({ series: [{ symbol: 'circle', data: [0] }] });
+    view.rerender(<LineChart data={[0]} symbol='none' />);
+    expect(chart.setOption.mock.calls.at(-1)![0]).toMatchObject({ series: [{ symbol: 'none' }] });
+  });
+
   it('distinguishes empty series from zero values and supports an explicit empty state', () => {
     const view = render(<BarChart data={[{ name: 'A', data: [] }]} />);
     expect(view.getByText('暂无数据')).toBeInTheDocument();

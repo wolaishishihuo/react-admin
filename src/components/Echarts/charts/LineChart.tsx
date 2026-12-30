@@ -28,7 +28,7 @@ const LineChart = (props: LineChartProps) => {
     onClick,
     smooth = true,
     lineWidth = 2.5,
-    symbol = 'none',
+    symbol,
     symbolSize = 6,
     showAreaColor = false,
     colors,
