@@ -4,6 +4,8 @@
 
 ## 1. 标准页面骨架
 
+`AuthButton` 控制操作入口的显隐，按钮样式和点击事件交给内部的 antd `Button`。
+
 ```tsx
 const OrderManage = () => {
   const actionRef = useRef<ActionType>(null);
@@ -23,8 +25,10 @@ const OrderManage = () => {
       pagination={pagination}
       scroll={{ x: 1100, y: '100%' }}
       toolBarRender={() => [
-        <AuthButton key='create' authority='order:create' type='primary' onClick={handleCreate}>
-          新增
+        <AuthButton key='create' authority='order:create'>
+          <Button type='primary' onClick={handleCreate}>
+            新增
+          </Button>
         </AuthButton>
       ]}
       request={async params => formatDataForProTable(await fetchGetOrderList(params))}
