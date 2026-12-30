@@ -4,7 +4,7 @@ import { type Key, useRef, useState } from 'react';
 import { reportDeleteResult } from './deleteResult';
 
 /** 账号和角色的批量操作只作用于当前页。 */
-export function useTableSelection<T extends { id: string }>() {
+export function useTableSelection<T extends { id: string }>(isDisabled?: (row: T) => boolean) {
   const actionRef = useRef<ActionType>(undefined);
   const [selectedRows, setSelectedRows] = useState<T[]>([]);
 
@@ -30,7 +30,7 @@ export function useTableSelection<T extends { id: string }>() {
     setSelectedRows(selected => {
       if (!selected.length) return selected;
       const ids = new Set(selected.map(row => row.id));
-      return rows.filter(row => ids.has(row.id));
+      return rows.filter(row => ids.has(row.id) && !isDisabled?.(row));
     });
 
     // 删除或编辑后，当前筛选下的末页可能已不存在。翻页会触发 ProTable 重新请求。
@@ -56,6 +56,7 @@ export function useTableSelection<T extends { id: string }>() {
       },
       rowSelection: {
         selectedRowKeys: selectedRows.map(row => row.id),
+        getCheckboxProps: (row: T) => ({ disabled: isDisabled?.(row) }),
         onChange: (_keys: Key[], rows: T[]) => setSelectedRows(rows)
       }
     }

@@ -18,10 +18,14 @@ import { useTableStatus } from '../useTableStatus';
 import RoleFormModal from './components/RoleFormModal';
 import { getRoleColumns } from './config/columns';
 
+function isBuiltinRole(row: RoleItem) {
+  return BUILTIN_ROLE_CODES.includes(row.roleCode);
+}
+
 const RoleManage = () => {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<RoleItem | null>(null);
-  const { selectedRows, reload, onDeleteResult, tableProps } = useTableSelection<RoleItem>();
+  const { selectedRows, reload, onDeleteResult, tableProps } = useTableSelection(isBuiltinRole);
   const { hasPerm } = useAuthButton();
   const confirm = usePageConfirm();
   const { mutateAsync: saveRole } = useSaveRoleMutation();
@@ -47,8 +51,7 @@ const RoleManage = () => {
 
   function handleDelete(rows: RoleItem[]) {
     if (!hasPerm(ROLE_PERMS.DELETE)) return;
-    const builtin = rows.some(row => BUILTIN_ROLE_CODES.includes(row.roleCode));
-    if (builtin) {
+    if (rows.some(isBuiltinRole)) {
       message.warning('系统内置角色不可删除');
       return;
     }

@@ -25,10 +25,14 @@ import { useTableStatus } from '../useTableStatus';
 import AccountFormModal, { AccountFormValues } from './components/AccountFormModal';
 import { getAccountColumns } from './config/columns';
 
+function isBuiltinAccount(row: AccountItem) {
+  return BUILTIN_USERNAMES.includes(row.username);
+}
+
 const AccountManage = () => {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<AccountItem | null>(null);
-  const { selectedRows, reload, onDeleteResult, tableProps } = useTableSelection<AccountItem>();
+  const { selectedRows, reload, onDeleteResult, tableProps } = useTableSelection(isBuiltinAccount);
   const { hasPerm } = useAuthButton();
   const confirm = usePageConfirm();
   const { data: roles = [] } = useRoleOptionsQuery();
@@ -57,8 +61,7 @@ const AccountManage = () => {
 
   function handleDelete(rows: AccountItem[]) {
     if (!hasPerm(ACCOUNT_PERMS.DELETE)) return;
-    const builtin = rows.some(row => BUILTIN_USERNAMES.includes(row.username));
-    if (builtin) {
+    if (rows.some(isBuiltinAccount)) {
       message.warning('系统内置账号不可删除');
       return;
     }

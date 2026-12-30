@@ -41,6 +41,19 @@ describe('system table selection', () => {
     expect(result.current.selectedRows).toEqual([]);
   });
 
+  it('disables protected rows and drops a selection that becomes protected on reload', () => {
+    const row = { id: '1', username: 'linda' };
+    const protectedRow = { ...row, username: 'admin' };
+    const { result } = renderHook(() => useTableSelection((item: typeof row) => item.username === 'admin'));
+    const { rowSelection } = result.current.tableProps;
+    expect(rowSelection.getCheckboxProps(row).disabled).toBe(false);
+    expect(rowSelection.getCheckboxProps(protectedRow).disabled).toBe(true);
+    act(() => rowSelection.onChange([row.id], [row]));
+    act(() => result.current.tableProps.onLoad([protectedRow]));
+    expect(result.current.selectedRows).toEqual([]);
+    expect(result.current.tableProps.rowSelection.selectedRowKeys).toEqual([]);
+  });
+
   it('returns to the first row after paging only when the whole list has scrolled', () => {
     const { result } = renderHook(() => useTableSelection());
     const { actionRef, onChange } = result.current.tableProps;
