@@ -100,6 +100,22 @@ function mergeAbortSignals(primary: AbortSignal, external?: AxiosRequestConfig['
   return controller.signal;
 }
 
+/** 浏览器可能暴露 Web Locks 但拒绝访问。只有尚未执行续签时才能降级，避免重复提交。 */
+async function withRefreshLock(sessionId: string, signal: AbortSignal, renew: () => Promise<void>) {
+  let started = false;
+  try {
+    if (navigator.locks) {
+      return await navigator.locks.request(getStorageKey(`refresh:${sessionId}`), { signal }, () => {
+        started = true;
+        return renew();
+      });
+    }
+  } catch (error) {
+    if (started || signal.aborted) throw error;
+  }
+  return renew();
+}
+
 class RequestHttp {
   service: AxiosInstance;
   /** 刷新接口单独实例，避免 401 再次走进续签 */
@@ -232,8 +248,7 @@ class RequestHttp {
 
     try {
       // 多页同时收到 401 时，等前一页完成后再核对凭证，避免重复使用一次性的 refreshToken。
-      if (navigator.locks) await navigator.locks.request(getStorageKey(`refresh:${sessionId}`), { signal }, renew);
-      else await renew();
+      await withRefreshLock(sessionId, signal, renew);
     } catch (error) {
       if (renewedElsewhere()) return;
       if (!axios.isCancel(error) && clearAuthSession('expired')) {

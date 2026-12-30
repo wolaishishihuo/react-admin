@@ -38,7 +38,7 @@ src/apis/modules/<module>/
 - 业务校验提示与操作成功提示由调用侧负责，统一从 `@/hooks/useMessage` 导入 `message` / `notification` / `modal`（禁用 antd 静态调用）。
 - **认证 / 退出 / 切号闭环**：统一经 `cancelActiveRequests` / `clearAuthSession`（`@/apis/http`）中止在途请求并清空凭证、用户信息、权限与标签页；Query 缓存在受保护路由随 `token` 清空完成卸载后，由 `src/routers/index.tsx` 的 `RouterProvider` 统一 `clear()`，严禁在受保护页面卸载前清空缓存触发活跃 `useQuery` 重发导致 401。
 - 同源且 `VITE_STORAGE_PREFIX` 相同的页面共享登录。登录时清空页签，再调用 `userStore.setTokens` 一次写入两项凭证并生成本次登录的 `sessionId`。退出或换号时，其他页面取消旧请求、卸载旧工作区，按新会话重新加载权限。受保护页面卸载后再清理 Query 缓存。
-- 续签保留 `sessionId`，其他页面只更新凭证，保留草稿和权限。支持 Web Locks 的浏览器会协调跨页续签，等待方优先复用已更新的凭证。其他环境仍合并单页内的并发续签，并在写回前核对共享凭证，但跨页可能同时发起续签。
+- 首次恢复旧版登录时补齐 `sessionId`。正常续签沿用该标识，保留各页的草稿和权限。浏览器允许使用 Web Locks 时协调跨页续签，等待方复用已更新的凭证。锁不可用或被拒绝时仍合并单页内的并发续签，并在写回前核对共享凭证，但跨页可能同时发起续签。
 - 主动退出调用 `clearAuthSession()`，会话失效调用 `clearAuthSession('expired')`。仅未登录访问和会话失效保留原地址，登录后由路由守卫按新权限校验并恢复。
 
 ## 3. TanStack Query 约定

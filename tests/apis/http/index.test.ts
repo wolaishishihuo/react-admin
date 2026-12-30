@@ -69,6 +69,7 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     window.history.replaceState(null, '', '/');
     delete window.$navigate;
     http.service.defaults.adapter = originalAdapter;
@@ -480,6 +481,38 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
     expect(mockMessageError).not.toHaveBeenCalled();
   });
 
+  it('can still refresh once when Web Locks is present but access is denied', async () => {
+    const request = vi.fn().mockRejectedValue(new DOMException('Storage access denied', 'SecurityError'));
+    vi.stubGlobal('navigator', { locks: { request } });
+    const refresh = vi.fn(async (config: InternalAxiosRequestConfig) => makeOk(config, { accessToken: 'renewed' }));
+    http.refreshService.defaults.adapter = refresh;
+    http.service.defaults.adapter = async config => {
+      const auth = config.headers.get('Authorization');
+      if (auth === 'Bearer old-token') throw make401(config);
+      return makeOk(config, auth);
+    };
+    const responses = await Promise.all([http.get('/a'), http.get('/b')]);
+    expect(responses.map(response => response.data)).toEqual(['Bearer renewed', 'Bearer renewed']);
+    expect(request).toHaveBeenCalledOnce();
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not retry a rejected refresh inside a granted lock', async () => {
+    const request = (_name: string, _options: LockOptions, run: () => Promise<void>) => run();
+    vi.stubGlobal('navigator', { locks: { request } });
+    const refresh = vi.fn(async (config: InternalAxiosRequestConfig) => {
+      throw make401(config);
+    });
+    http.refreshService.defaults.adapter = refresh;
+    http.service.defaults.adapter = async config => {
+      throw make401(config);
+    };
+    await expect(http.get('/protected')).rejects.toThrow('Unauthorized');
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(navigateSpy).toHaveBeenCalledOnce();
+  });
+
   it('uses the credentials renewed by the previous lock owner without submitting the same refresh token', async () => {
     const key = getStorageKey('user');
     const lock = vi.fn(async (_name: string, _options: LockOptions, run: () => Promise<void>) => {
@@ -497,14 +530,10 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
       if (auth === 'Bearer old-token') throw make401(config);
       return makeOk(config, auth);
     };
-    try {
-      await expect(http.get('/protected')).resolves.toMatchObject({ data: 'Bearer from-other-tab' });
-      expect(lock).toHaveBeenCalledOnce();
-      expect(refresh).not.toHaveBeenCalled();
-      expect(useUserStore.getState().refreshToken).toBe('rotated');
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    await expect(http.get('/protected')).resolves.toMatchObject({ data: 'Bearer from-other-tab' });
+    expect(lock).toHaveBeenCalledOnce();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(useUserStore.getState().refreshToken).toBe('rotated');
   });
 
   it.each([{ code: 200 }, { code: '200' }, { code: ' 200 ' }, { code: null }, { id: 1 }])(
