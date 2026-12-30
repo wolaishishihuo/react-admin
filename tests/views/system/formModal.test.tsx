@@ -124,6 +124,16 @@ it('does not turn a half-checked parent into a grant when its children move duri
   expect(save.mock.calls[0][0].menuIds).toEqual(['home', 'template', 'accountManage', 'roleManage']);
 });
 
+it('keeps all administrator grants read-only while allowing remark changes', async () => {
+  const { role, save } = await renderRole('admin');
+  fireEvent.click(checkbox('首页'));
+  expect(checkbox('首页')).toHaveClass('ant-tree-checkbox-checked');
+  expect(screen.getByText(/超级管理员拥有全部菜单权限/)).toBeInTheDocument();
+  fireEvent.change(screen.getByPlaceholderText('请输入备注'), { target: { value: '更新备注' } });
+  fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ remark: '更新备注', menuIds: role.menuIds })));
+});
+
 it('protects a directory even if a list filter has hidden every child', async () => {
   const [, system] = await fetchGetMenuOptions();
   const client = createQueryClient();

@@ -27,11 +27,11 @@ const RoleFormModal = (props: RoleFormModalProps) => {
   const submitProps = useModalSubmit(form, handleSubmit, onCancel);
 
   function checkedLeaves(ids: string[] = []) {
-    return resolveMenuGrants(menus ?? [], ids).checkedKeys;
+    return resolveMenuGrants(menus ?? [], isBuiltin ? 'all' : ids).checkedKeys;
   }
 
   function handleSubmit(values: ReqCreateRole) {
-    const { menuIds } = resolveMenuGrants(menus ?? [], values.menuIds);
+    const { menuIds } = resolveMenuGrants(menus ?? [], isBuiltin ? 'all' : values.menuIds);
     return onSubmit({ ...values, menuIds });
   }
 
@@ -94,18 +94,21 @@ const RoleFormModal = (props: RoleFormModalProps) => {
             label='菜单权限'
             name='menuIds'
             initialValue={checkedLeaves(initialMenuIds)}
+            extra={isBuiltin && '超级管理员拥有全部菜单权限，无需单独分配。'}
             trigger='onCheck'
             validateTrigger='onCheck'
             getValueProps={ids => ({ checkedKeys: checkedLeaves(ids) })}
             getValueFromEvent={checkedLeaves}
-            rules={[{ required: true, type: 'array', min: 1, transform: checkedLeaves, message: '请选择菜单权限' }]}
+            rules={
+              isBuiltin ? [] : [{ required: true, type: 'array', min: 1, transform: checkedLeaves, message: '请选择菜单权限' }]
+            }
           >
             <Tree<MenuItem>
               className='system-form-tree'
               checkable
               blockNode
               defaultExpandAll
-              disabled={submitProps.confirmLoading}
+              disabled={isBuiltin || submitProps.confirmLoading}
               fieldNames={{ key: 'id' }}
               treeData={menus}
             />
