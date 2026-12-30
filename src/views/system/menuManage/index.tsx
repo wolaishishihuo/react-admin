@@ -74,7 +74,7 @@ const MenuManage = () => {
     }
     setOpen(false);
     message.success(id ? '编辑菜单成功' : '新增菜单成功');
-    actionRef.current?.reload();
+    status.reloadAfterSave(id, values.status);
   }
 
   function handleDelete(record: MenuItem) {

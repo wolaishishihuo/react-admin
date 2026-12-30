@@ -1,5 +1,4 @@
 import { useMap, useSet } from 'ahooks';
-import { useState } from 'react';
 
 import type { EnableStatus } from '@/apis/interface';
 import { message } from '@/hooks/useMessage';
@@ -17,11 +16,26 @@ export function useTableStatus<T extends StatusRow>(
   reload: () => void
 ) {
   const [saving, writes] = useSet<string>();
+  const [reloading, reads] = useSet<string>();
   const [confirmed, changes] = useMap<string, EnableStatus>();
-  const [reloadFailed, setReloadFailed] = useState(false);
 
   function pending(id: string) {
-    return saving.has(id) || (confirmed.has(id) && !reloadFailed);
+    return saving.has(id) || reloading.has(id);
+  }
+
+  // 表单和行内开关都能改状态。新建时列表里还没有对应行。
+  function reloadAfterSave(id: string | undefined, status: EnableStatus) {
+    if (id) {
+      changes.set(id, status);
+      reads.add(id);
+    }
+    reload();
+  }
+
+  function onLoad() {
+    // ProTable 可能合并连续刷新，列表更新时只解除等待回读的行。
+    reads.reset();
+    changes.reset();
   }
 
   async function toggle(row: T, checked: boolean) {
@@ -30,10 +44,7 @@ export function useTableStatus<T extends StatusRow>(
     writes.add(row.id);
     try {
       await save(row, status);
-      changes.set(row.id, status);
-      setReloadFailed(false);
-      // ProTable 会合并或取消连续刷新，只有 onLoad 能确认新数据已到达。
-      reload();
+      reloadAfterSave(row.id, status);
     } catch (error) {
       if (error instanceof RangeError) message.warning(error.message);
       else if (import.meta.env.DEV) console.error(error);
@@ -62,7 +73,8 @@ export function useTableStatus<T extends StatusRow>(
   return {
     switchProps,
     editProps,
-    onLoad: changes.reset,
-    onRequestError: () => setReloadFailed(true)
+    reloadAfterSave,
+    onLoad,
+    onRequestError: reads.reset
   };
 }

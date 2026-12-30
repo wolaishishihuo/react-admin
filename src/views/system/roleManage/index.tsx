@@ -43,7 +43,7 @@ const RoleManage = () => {
     await saveRole(current ? { ...current, ...values } : values);
     setOpen(false);
     message.success(current ? '编辑角色成功' : '新增角色成功');
-    reload();
+    status.reloadAfterSave(current?.id, values.status);
   }
 
   function handleDelete(rows: RoleItem[]) {

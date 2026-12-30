@@ -53,7 +53,7 @@ const AccountManage = () => {
     else return;
     setOpen(false);
     message.success(current ? '编辑账号成功' : '新增账号成功');
-    reload();
+    status.reloadAfterSave(current?.id, values.status);
   }
 
   function handleDelete(rows: AccountItem[]) {

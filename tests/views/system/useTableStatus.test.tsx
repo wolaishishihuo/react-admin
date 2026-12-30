@@ -43,6 +43,7 @@ const AccountRows = () => {
       ))}
       <button onClick={status.onLoad}>刷新完成</button>
       <button onClick={status.onRequestError}>刷新失败</button>
+      <button onClick={() => status.reloadAfterSave(accounts[0].id, 1)}>表单保存启用</button>
     </>
   );
 };
@@ -77,7 +78,7 @@ it('locks the status and edit buttons until a shared reload finishes for both ro
   expect(first.toggle).toBeEnabled();
 });
 
-it('uses the saved status when the reload fails and the user edits the old row', async () => {
+it('uses the latest status from the switch or the form after consecutive reload failures', async () => {
   save.mockResolvedValueOnce(undefined);
   render(<AccountRows />);
   const first = controls('linda');
@@ -88,6 +89,29 @@ it('uses the saved status when the reload fails and the user edits the old row',
   expect(first.toggle).not.toBeChecked();
   fireEvent.click(first.edit);
   expect(edit).toHaveBeenCalledExactlyOnceWith({ ...accounts[0], status: 0 });
+  fireEvent.click(screen.getByText('表单保存启用'));
+  expect(first.edit).toBeDisabled();
+  fireEvent.click(screen.getByText('刷新失败'));
+  expect(first.toggle).toBeChecked();
+  fireEvent.click(first.edit);
+  expect(edit).toHaveBeenLastCalledWith({ ...accounts[0], status: 1 });
+});
+
+it('does not lock a recovered row again when a different row is saved', async () => {
+  save.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+  render(<AccountRows />);
+  const first = controls('linda');
+  const second = controls('tom');
+  await act(async () => {
+    fireEvent.click(first.toggle);
+  });
+  fireEvent.click(screen.getByText('刷新失败'));
+  await act(async () => {
+    fireEvent.click(second.toggle);
+  });
+  expect(first.edit).toBeEnabled();
+  expect(first.toggle).not.toBeChecked();
+  expect(second.edit).toBeDisabled();
 });
 
 it('restores the previous status on failure and reports local validation errors only', async () => {
