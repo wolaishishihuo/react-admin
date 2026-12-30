@@ -28,7 +28,11 @@ export const buildTabMenuItems = (targetPath: string, handlers: TabMenuHandlers,
       key: 'maximize',
       label: <span>最大化</span>,
       icon: <Icon className='text-14px' icon='ri:fullscreen-line' />,
-      onClick: () => handlers.maximize(targetPath)
+      onClick: ({ domEvent }) => {
+        // 避免同一次 Enter 默认点击刚刚获得焦点的退出按钮。
+        if (domEvent.type === 'keydown') domEvent.preventDefault();
+        handlers.maximize(targetPath);
+      }
     },
     { type: 'divider' },
     {

@@ -20,8 +20,13 @@ const LayoutMain = (props: LayoutMainProps) => {
 
   useEffect(() => {
     const root = document.getElementById('root') as HTMLElement;
+    const tabMenu = maximize ? root.querySelector<HTMLButtonElement>('.work-tab-more') : null;
     root.classList.toggle('main-maximize', maximize);
-    return () => root.classList.remove('main-maximize');
+    return () => {
+      root.classList.remove('main-maximize');
+      // 退出按钮随最大化结束卸载，等页签栏重新可见后再回焦。
+      tabMenu?.focus({ preventScroll: true });
+    };
   }, [maximize]);
 
   return (

@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import KeepAliveOutlet from '@/components/KeepAlive';
+import LayoutMain from '@/layouts/components/Main';
 import LayoutTabs from '@/layouts/components/Tabs';
 import { convertToDynamicRouterFormat } from '@/routers/helper/ConvertRouter';
 import type { RouteObjectType } from '@/routers/interface';
@@ -38,10 +39,9 @@ function renderWorkspace(initialPath: string) {
       {
         hydrateFallbackElement: <div />,
         element: (
-          <>
-            <LayoutTabs />
-            <KeepAliveOutlet />
-          </>
+          <div id='root'>
+            <LayoutMain />
+          </div>
         ),
         children: layout.children?.map(route => ({ ...route, element: <input aria-label={route.path} /> })) as RouteObject[]
       }
@@ -80,6 +80,82 @@ describe('LayoutTabs', () => {
 
     expect(screen.getByText('首页')).toBeInTheDocument();
     expect(screen.getByText('账号管理')).toBeInTheDocument();
+    router.dispose();
+  });
+
+  it('switches and closes tabs by keyboard without navigating to a tab being closed', async () => {
+    const user = userEvent.setup();
+    const router = renderWorkspace('/system/accountManage');
+    const account = await screen.findByRole('button', { name: '账号管理', current: 'page' });
+    const home = screen.getByRole('button', { name: '首页' });
+    expect(screen.queryByRole('button', { name: '关闭首页' })).not.toBeInTheDocument();
+    await user.tab();
+    expect(home).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(home).toHaveAttribute('aria-current', 'page'));
+    await user.tab();
+    expect(account).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: '关闭账号管理' })).toHaveFocus();
+    await user.keyboard(' ');
+    expect(router.state.location.pathname).toBe('/home/index');
+    expect(account).not.toBeInTheDocument();
+    expect(home).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: '更多页签操作' })).toHaveFocus();
+    router.dispose();
+  });
+
+  it('moves focus to the newly active tab after closing the current tab with Enter', async () => {
+    const user = userEvent.setup();
+    const router = renderWorkspace('/system/accountManage');
+    await screen.findByLabelText('/system/accountManage');
+    await act(() => router.navigate('/system/roleManage'));
+    await act(() => router.navigate('/system/accountManage'));
+    screen.getByRole('button', { name: '关闭账号管理' }).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('button', { name: '角色管理', current: 'page' })).toHaveFocus());
+    expect(router.state.location.pathname).toBe('/system/roleManage');
+    router.dispose();
+  });
+
+  it('keeps keyboard focus on the menu button after closing the current tab from the menu', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 32));
+    const user = userEvent.setup();
+    const router = renderWorkspace('/system/accountManage');
+    const more = await screen.findByRole('button', { name: '更多页签操作' });
+    more.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: '刷新' })).toHaveFocus());
+    const close = await screen.findByRole('menuitem', { name: '关闭当前' });
+    close.focus();
+    fireEvent.keyDown(close, { key: 'Enter', keyCode: 13 });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/home/index'));
+    expect(more).toHaveFocus();
+    router.dispose();
+  });
+
+  it('returns focus on Escape and consumes the Enter that opens a maximized tab', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 32));
+    const user = userEvent.setup();
+    const router = renderWorkspace('/system/accountManage');
+    const more = await screen.findByRole('button', { name: '更多页签操作' });
+    const refresh = () => screen.getByRole('menuitem', { name: '刷新' });
+    more.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(refresh()).toHaveFocus());
+    fireEvent.keyDown(refresh(), { key: 'Escape', keyCode: 27 });
+    expect(more).toHaveFocus();
+    await user.keyboard(' ');
+    await waitFor(() => expect(refresh()).toHaveFocus());
+    fireEvent.keyDown(refresh(), { key: 'ArrowDown', keyCode: 40 });
+    const maximize = screen.getByRole('menuitem', { name: '最大化' });
+    await waitFor(() => expect(maximize).toHaveFocus());
+    expect(fireEvent.keyDown(maximize, { key: 'Enter', keyCode: 13 })).toBe(false);
+    expect(screen.getByRole('button', { name: '退出最大化' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(useGlobalStore.getState().maximize).toBe(false);
+    expect(more).toHaveFocus();
     router.dispose();
   });
 

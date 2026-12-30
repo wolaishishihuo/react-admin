@@ -72,12 +72,19 @@
   z-index: 999;
   width: 55px;
   height: 55px;
+  padding: 0;
+  text-align: left;
   cursor: pointer;
   background-color: var(--hooks-colorIcon);
+  border: 0;
   border-radius: 50%;
   opacity: 0.7;
   &:hover {
     background-color: var(--hooks-colorIconHover);
+  }
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
   }
   svg {
     position: relative;

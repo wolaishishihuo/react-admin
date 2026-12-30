@@ -8,9 +8,17 @@ const Maximize = () => {
   if (!maximize) return null;
 
   return (
-    <div className='maximize-icon' onClick={() => setGlobalState('maximize', false)}>
-      <Icon className='text-14px text-white left-[19%] top-[48%] relative' icon='ri:fullscreen-exit-line' />
-    </div>
+    <button
+      type='button'
+      className='maximize-icon'
+      aria-label='退出最大化'
+      autoFocus
+      onClick={() => setGlobalState('maximize', false)}
+    >
+      <span className='h-full block'>
+        <Icon icon='ri:fullscreen-exit-line' />
+      </span>
+    </button>
   );
 };
 

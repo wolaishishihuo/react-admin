@@ -4,6 +4,10 @@
   width: 100%;
   padding: 0 20px 12px;
   user-select: none;
+  button:focus-visible {
+    outline: 2px solid var(--hooks-gray-700);
+    outline-offset: -2px;
+  }
 }
 .work-tab-scroll {
   flex: 1;
@@ -23,28 +27,35 @@
   list-style: none;
 }
 .work-tab-item {
-  box-sizing: border-box;
+  position: relative;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  height: 32px;
-  padding: 0 8px 0 12px;
   margin-right: 6px;
   font-size: 12px;
   line-height: 32px;
   color: var(--hooks-colorTabText);
+  transition: color 0.2s;
+  &:hover,
+  &.is-active {
+    color: var(--hooks-colorPrimary);
+  }
+}
+.work-tab-open,
+.work-tab-close {
+  display: inline-flex;
+  align-items: center;
   cursor: pointer;
+}
+.work-tab-open {
+  height: 32px;
+  padding: 0 8px 0 12px;
   background-color: var(--hooks-colorBgBox, var(--hooks-colorBgContainer));
   border: 1px solid var(--hooks-colorCardBorder, var(--hooks-colorBorderSecondary));
   border-radius: calc(var(--hooks-borderRadius, 6) * 1px + 2px);
-  transition:
-    color 0.2s,
-    background-color 0.2s;
-  &:hover {
-    color: var(--hooks-colorPrimary);
-  }
-  &.is-active {
-    color: var(--hooks-colorPrimary);
+  transition: background-color 0.2s;
+  &:not(:last-child) {
+    padding-right: 26px;
   }
 }
 .work-tab-icon {
@@ -57,14 +68,16 @@
   white-space: nowrap;
 }
 .work-tab-close {
-  display: inline-flex;
-  align-items: center;
+  position: absolute;
+  right: 9px;
   justify-content: center;
   width: 16px;
   height: 16px;
-  margin-left: 2px;
+  padding: 0;
   font-size: 10px;
   color: var(--hooks-colorTabText);
+  background-color: transparent;
+  border: 0;
   border-radius: 50%;
   transition: background-color 0.15s;
   &:hover {

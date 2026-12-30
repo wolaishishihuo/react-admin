@@ -1,12 +1,12 @@
 import './index.css';
 import { Dropdown } from 'antd';
-import type { MouseEvent } from 'react';
 import { useContext, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 
 import { Icon } from '@/components/Icon';
 import { RefreshContext } from '@/context/Refresh';
+import MenuButton from '@/layouts/components/MenuButton';
 import { getLandingPath, resolveTab } from '@/routers/helper/menuRoutes';
 import { useMenuRoute } from '@/routers/helper/useMenuRoute';
 import { useAuthStore, useGlobalStore, useTabsStore } from '@/stores';
@@ -74,9 +74,14 @@ const LayoutTabs = () => {
     active?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
   }, [path, tabsList]);
 
-  function removeAndNavigate(tabPath: string) {
+  function removeAndNavigate(tabPath: string, restoreFocus = false) {
     if (tabsList.length < 2) return;
     const nextPath = removeTab(tabPath, tabPath === path);
+    if (restoreFocus) {
+      // 关闭按钮即将卸载，按更新前的页签顺序将键盘焦点交给保留的页面。
+      const index = tabsList.findIndex(tab => tab.path === (nextPath ?? path));
+      scrollRef.current?.querySelectorAll<HTMLButtonElement>('.work-tab-open')[index]?.focus();
+    }
     if (nextPath) navigate(nextPath, { replace: true });
   }
 
@@ -106,11 +111,6 @@ const LayoutTabs = () => {
     }
   };
 
-  function closeTab(event: MouseEvent, tabPath: string) {
-    event.stopPropagation();
-    removeAndNavigate(tabPath);
-  }
-
   if (!tabs) return null;
 
   const canCloseCurrent = tabsList.length > 1 && tabsList.some(tab => tab.path === path && tab.closable);
@@ -129,13 +129,25 @@ const LayoutTabs = () => {
                 trigger={['contextMenu']}
                 menu={{ items: buildTabMenuItems(item.path, handlers, showClose) }}
               >
-                <li className={`work-tab-item${active ? ' is-active' : ''}`} onClick={() => navigate(item.path)}>
-                  {tabsIcon && item.icon && <Icon className='work-tab-icon' icon={item.icon} />}
-                  <span className='work-tab-title'>{item.title}</span>
+                <li className={`work-tab-item${active ? ' is-active' : ''}`}>
+                  <button
+                    type='button'
+                    className='work-tab-open'
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => navigate(item.path)}
+                  >
+                    {tabsIcon && item.icon && <Icon className='work-tab-icon' icon={item.icon} />}
+                    <span className='work-tab-title'>{item.title}</span>
+                  </button>
                   {showClose && (
-                    <span className='work-tab-close' onClick={event => closeTab(event, item.path)}>
+                    <button
+                      type='button'
+                      className='work-tab-close'
+                      aria-label={`关闭${item.title}`}
+                      onClick={event => removeAndNavigate(item.path, event.detail === 0)}
+                    >
                       <Icon icon='ri:close-line' />
-                    </span>
+                    </button>
                   )}
                 </li>
               </Dropdown>
@@ -143,11 +155,9 @@ const LayoutTabs = () => {
           })}
         </ul>
       </div>
-      <Dropdown trigger={['click']} menu={{ items: buildTabMenuItems(path, handlers, canCloseCurrent) }}>
-        <button className='work-tab-more' type='button'>
-          <Icon icon='ri:arrow-down-s-line' />
-        </button>
-      </Dropdown>
+      <MenuButton className='work-tab-more' label='更多页签操作' items={buildTabMenuItems(path, handlers, canCloseCurrent)}>
+        <Icon icon='ri:arrow-down-s-line' />
+      </MenuButton>
     </div>
   );
 };
