@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { MenuItem, ReqCreateMenu } from '@/apis/interface';
 import { useMenuOptionsQuery } from '@/apis/modules/system';
 import { Icon } from '@/components/Icon';
+import { getFlatMenuList } from '@/utils';
 
 import FormFlag from '../../components/FormFlag';
 import {
@@ -22,14 +23,24 @@ interface MenuFormModalProps {
   onCancel: () => void;
 }
 
+function excludeMenuTree(tree: MenuItem[], id: string): MenuItem[] {
+  return tree
+    .filter(item => item.id !== id)
+    .map(item => (item.children ? { ...item, children: excludeMenuTree(item.children, id) } : item));
+}
+
 const MenuFormModal = (props: MenuFormModalProps) => {
   const { open, initialValues, onSubmit, onCancel } = props;
   const [form] = Form.useForm<ReqCreateMenu>();
-  const { data: menus, isLoading, isError, refetch } = useMenuOptionsQuery(open, initialValues.id);
+  const { data: menus, isLoading, isError, refetch } = useMenuOptionsQuery(open);
   const menuType = Form.useWatch('type', form);
   const icon = Form.useWatch('icon', form);
 
   const submitProps = useModalSubmit(form, onSubmit, onCancel);
+  // 列表筛选可能隐藏所有子项，按未筛选的菜单选项判断能否转换。
+  const { id } = initialValues;
+  const hasChildren = !!id && getFlatMenuList(menus ?? []).some(item => item.parentId === id);
+  const parents = menus && id ? excludeMenuTree(menus, id) : menus;
 
   useEffect(() => {
     if (!open) return;
@@ -56,12 +67,18 @@ const MenuFormModal = (props: MenuFormModalProps) => {
         preserve={false}
         initialValues={initialValues}
       >
-        <Form.Item label='菜单类型' name='type' rules={[{ required: true, message: '请选择菜单类型' }]}>
+        <Form.Item
+          label='菜单类型'
+          name='type'
+          extra={hasChildren && '请先移走或删除子菜单，再将目录改为菜单。'}
+          rules={[{ required: true, message: '请选择菜单类型' }]}
+        >
           <Segmented
             block
+            disabled={!menus || submitProps.confirmLoading}
             options={[
               { label: '目录', value: 'directory' },
-              { label: '菜单', value: 'menu' }
+              { label: '菜单', value: 'menu', disabled: hasChildren }
             ]}
           />
         </Form.Item>
@@ -83,7 +100,7 @@ const MenuFormModal = (props: MenuFormModalProps) => {
                 treeDefaultExpandAll
                 placeholder='不选则为顶级菜单'
                 fieldNames={{ label: 'title', value: 'id', children: 'children' }}
-                treeData={menus}
+                treeData={parents}
                 loading={isLoading}
                 disabled={!menus || submitProps.confirmLoading}
               />

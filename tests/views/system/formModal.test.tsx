@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchGetAccountList, fetchGetMenuOptions, fetchGetRoleList, SYSTEM_QUERY_KEYS } from '@/apis/modules/system';
 import { createQueryClient } from '@/apis/query';
 import AccountFormModal from '@/views/system/accountManage/components/AccountFormModal';
+import MenuFormModal from '@/views/system/menuManage/components/MenuFormModal';
 import RoleFormModal from '@/views/system/roleManage/components/RoleFormModal';
 
 import { deferred } from '../../helpers/deferred';
@@ -121,4 +122,21 @@ it('does not turn a half-checked parent into a grant when its children move duri
   fireEvent.click(screen.getByRole('button', { name: 'OK' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   expect(save.mock.calls[0][0].menuIds).toEqual(['home', 'template', 'accountManage', 'roleManage']);
+});
+
+it('protects a directory even if a list filter has hidden every child', async () => {
+  const [, system] = await fetchGetMenuOptions();
+  const client = createQueryClient();
+  render(
+    <QueryClientProvider client={client}>
+      <MenuFormModal open initialValues={{ ...system, children: undefined }} onSubmit={vi.fn()} onCancel={vi.fn()} />
+    </QueryClientProvider>
+  );
+  await waitFor(() => expect(screen.getByRole('button', { name: 'OK' })).toBeEnabled());
+  expect(screen.getByRole('radio', { name: '菜单' })).toBeDisabled();
+  fireEvent.mouseDown(screen.getByRole('combobox'));
+  await screen.findByText('组件示例');
+  expect(screen.queryByText('系统管理')).not.toBeInTheDocument();
+  expect(screen.queryByText('账号管理')).not.toBeInTheDocument();
+  expect(client.getQueryData(SYSTEM_QUERY_KEYS.MENU_OPTIONS)).toContainEqual(system);
 });

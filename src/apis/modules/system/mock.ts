@@ -199,6 +199,14 @@ export function filterMenuTree(tree: MenuItem[], params: ReqMenuList = {}): Menu
   return result;
 }
 
+function clearIncompatibleFields(menu: MenuItem) {
+  if (menu.type === 'directory') delete menu.element;
+  else {
+    delete menu.redirect;
+    delete menu.children;
+  }
+}
+
 function getTargetList(parentId: string, current?: MenuItem): MenuItem[] {
   if (!parentId) return menuList;
   const parent = findMenu(parentId);
@@ -206,6 +214,7 @@ function getTargetList(parentId: string, current?: MenuItem): MenuItem[] {
     throw new RangeError('上级菜单无效，请重新选择');
   }
   parent.type = 'directory';
+  clearIncompatibleFields(parent);
   parent.children ??= [];
   return parent.children;
 }
@@ -224,6 +233,7 @@ export function createMenu(record: ReqCreateMenu) {
   if (id && findMenu(id)) throw new RangeError('菜单 ID 已存在');
   while (!id || findMenu(id)) id = `menu_${nextId++}`;
   const menu: MenuItem = { ...record, parentId: record.parentId || '', id, children: undefined };
+  clearIncompatibleFields(menu);
   getTargetList(menu.parentId).push(menu);
   syncRoleMenus();
   return menu;
@@ -232,6 +242,9 @@ export function createMenu(record: ReqCreateMenu) {
 export function updateMenu(record: MenuItem) {
   const current = findMenu(record.id);
   if (!current) throw new RangeError('菜单已不存在，请刷新后重试');
+  if (record.type === 'menu' && current.children?.length) {
+    throw new RangeError('请先移走或删除子菜单，再将目录改为菜单');
+  }
   const parentId = record.parentId || '';
   if (current.parentId !== parentId) {
     // 校验目标后才移除原节点，避免上级已删除或选择子节点时丢失整棵子树。
@@ -241,6 +254,7 @@ export function updateMenu(record: MenuItem) {
     syncRoleMenus(current.parentId);
   }
   Object.assign(current, record, { parentId, children: current.children });
+  clearIncompatibleFields(current);
 }
 
 export function deleteMenu(id: string) {

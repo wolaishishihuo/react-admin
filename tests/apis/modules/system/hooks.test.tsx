@@ -43,19 +43,6 @@ describe('system queries and mutations', () => {
     }
   });
 
-  it('excludes the current menu and descendants only from its parent picker', async () => {
-    const { result } = renderHook(
-      () => ({
-        parents: hooks.useMenuOptionsQuery(true, 'system'),
-        all: hooks.useMenuOptionsQuery(true)
-      }),
-      { wrapper: createWrapper() }
-    );
-    await waitFor(() => expect(result.current.parents.isSuccess).toBe(true));
-    expect(result.current.parents.data).toEqual(result.current.all.data?.filter(item => item.id !== 'system'));
-    expect(result.current.all.data?.find(item => item.id === 'system')?.children?.[0].id).toBe('accountManage');
-  });
-
   it('refreshes the menu picker after edits and deletions without mutating cached snapshots', async () => {
     const { result } = renderHook(
       () => ({

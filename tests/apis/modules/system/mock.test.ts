@@ -243,7 +243,31 @@ describe('system mock store', () => {
 
       const home = mock.getMenuTree().find(item => item.id === 'home');
       expect(home?.type).toBe('directory');
+      expect(home?.element).toBeUndefined();
       expect(home?.children?.some(item => item.id === created.id)).toBe(true);
+    });
+
+    it('clears the previous type fields on both explicit and implicit conversions', () => {
+      const [home, system] = mock.getMenuTree();
+      mock.updateMenu({ ...home, type: 'directory', redirect: '/system' });
+      expect(home.element).toBeUndefined();
+      mock.updateMenu({ ...home, type: 'menu', element: '/home/index' });
+      expect(home.redirect).toBeUndefined();
+      mock.updateMenu({ ...system, parentId: home.id });
+      expect(home.type).toBe('directory');
+      expect(home.element).toBeUndefined();
+      expect(system.children).toHaveLength(3);
+      expect(mock.getRoles().find(role => role.roleCode === 'guest')!.menuIds).toEqual([]);
+    });
+
+    it('rejects converting a filtered directory before promoting or moving anything', () => {
+      const [home, system] = mock.getMenuTree();
+      for (const child of system.children!) mock.updateMenu({ ...child, status: 0 });
+      const filtered = mock.filterMenuTree(mock.getMenuTree(), { status: 1 }).find(menu => menu.id === 'system')!;
+      expect(filtered.children).toBeUndefined();
+      const snapshot = structuredClone(mock.getMenuTree());
+      expect(() => mock.updateMenu({ ...filtered, parentId: home.id, type: 'menu' })).toThrow('子菜单');
+      expect(mock.getMenuTree()).toEqual(snapshot);
     });
 
     it('moves a menu to a new parent', () => {

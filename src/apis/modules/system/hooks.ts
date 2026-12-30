@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { MenuItem, ReqCreateMenu, ReqCreateRole, ReqUpdateRole, RoleItem } from '@/apis/interface';
+import type { ReqCreateMenu, ReqCreateRole, ReqUpdateRole, RoleItem } from '@/apis/interface';
 
 import {
   fetchCreateMenu,
@@ -17,19 +17,12 @@ import { SYSTEM_QUERY_KEYS } from './keys';
 // 系统管理示例只读写本地内存，离线时无需暂停。真实接口沿用 QueryClient 默认策略。
 const networkMode = 'always';
 
-function excludeMenuTree(tree: MenuItem[], id: string): MenuItem[] {
-  return tree
-    .filter(item => item.id !== id)
-    .map(item => (item.children ? { ...item, children: excludeMenuTree(item.children, id) } : item));
-}
-
-export function useMenuOptionsQuery(enabled: boolean, excludeId?: string) {
+export function useMenuOptionsQuery(enabled: boolean) {
   return useQuery({
     networkMode,
     queryKey: SYSTEM_QUERY_KEYS.MENU_OPTIONS,
     queryFn: ({ signal }) => fetchGetMenuOptions(signal),
-    enabled,
-    select: excludeId ? tree => excludeMenuTree(tree, excludeId) : undefined
+    enabled
   });
 }
 
