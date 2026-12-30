@@ -26,7 +26,7 @@
     "type:check": "tsc --noEmit --skipLibCheck",
     "test": "vitest",
     "test:run": "vitest run",
-    "preview": "pnpm build:dev && vite preview",
+    "preview": "vite preview",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "format": "oxfmt --write .",

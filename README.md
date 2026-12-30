@@ -21,6 +21,10 @@ React Admin 一款基于 React 19、React-Router v7、TanStack Query v5、Zustan
 - 使用 Oxc（`oxlint` + `oxfmt`）统一代码静态检查（含 `unocss/order`）与极速格式化
 - 使用 husky、lint-staged、commitlint、czg、cz-git 规范代码提交信息
 
+### 构建预览
+
+- 发布前执行 `pnpm build:pro && pnpm preview`。`pnpm preview` 只预览已有的 `dist/`，修改源码或环境配置后需重新构建。
+
 ### 资源与演示数据
 
 - 图标统一使用 `<Icon icon="ri:home-line" />`。Vite 启动或构建时扫描 `src` 中的 TS、TSX、JSON 文件，预注册静态图标。首次遇到其他 `ri:*` 名称时才加载本地全集，无需 CDN 或手动维护清单。
