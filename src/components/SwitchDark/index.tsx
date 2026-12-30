@@ -12,9 +12,10 @@ const SwitchDark = () => {
       type='text'
       size='large'
       className='switch-dark'
+      aria-label={isDark ? '切换到浅色模式' : '切换到深色模式'}
       icon={<Icon className='text-22px' icon={isDark ? 'ri:sun-fill' : 'ri:moon-line'} />}
       onClick={() => setGlobalState('isDark', !isDark)}
-    ></Button>
+    />
   );
 };
 

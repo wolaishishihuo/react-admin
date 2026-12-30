@@ -1,4 +1,4 @@
-import { Avatar, Dropdown, type MenuProps } from 'antd';
+import { Avatar, type MenuProps } from 'antd';
 import { useLayoutEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 
@@ -7,6 +7,7 @@ import { fetchLogout } from '@/apis/modules/login';
 import avatar from '@/assets/images/avatar.png';
 import { Icon } from '@/components/Icon';
 import { message, modal } from '@/hooks/useMessage';
+import MenuButton from '@/layouts/components/MenuButton';
 import { useUserStore } from '@/stores';
 
 const AvatarIcon = () => {
@@ -67,9 +68,9 @@ const AvatarIcon = () => {
   ];
 
   return (
-    <Dropdown menu={{ items }} trigger={['click']} placement='bottom' arrow>
-      <Avatar className='avatar' size={34} src={avatar} alt={userName || 'avatar'} />
-    </Dropdown>
+    <MenuButton items={items} className='avatar' label='用户菜单' placement='bottom' arrow>
+      <Avatar size={34} src={avatar} alt={userName || 'avatar'} />
+    </MenuButton>
   );
 };
 

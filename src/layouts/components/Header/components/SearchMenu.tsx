@@ -66,8 +66,11 @@ const SearchMenu = () => {
 
   return (
     <>
-      <div
-        className='text-13px text-content-pale px-10px border border-line-box rounded-[8px] border-solid flex gap-8px h-36px w-160px cursor-pointer transition-colors items-center box-border hover:border-primary max-md:hidden'
+      <button
+        type='button'
+        aria-label='搜索菜单'
+        aria-haspopup='dialog'
+        className='text-13px text-content-pale px-10px py-0 text-left border border-line-box rounded-[8px] border-solid bg-transparent flex gap-8px h-36px w-160px cursor-pointer transition-colors items-center box-border hover:border-primary max-md:hidden'
         onClick={() => setIsModalOpen(true)}
       >
         <Icon className='text-16px text-icon' icon='ri:search-line' />
@@ -75,7 +78,7 @@ const SearchMenu = () => {
         <span className='text-12px text-icon leading-[18px] px-6px border border-line-box rounded-[4px] border-solid inline-flex h-20px items-center'>
           {IS_MAC ? '⌘ K' : 'Ctrl K'}
         </span>
-      </div>
+      </button>
       <Modal
         className='search-modal'
         width={600}

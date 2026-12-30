@@ -2,7 +2,8 @@ import type { HTMLAttributes } from 'react';
 
 import { Icon } from '@/components/Icon';
 
-interface IconButtonProps extends HTMLAttributes<HTMLDivElement> {
+interface IconButtonProps extends HTMLAttributes<HTMLButtonElement> {
+  'aria-label': string;
   /** Remix Icon 名，如 `ri:search-line` */
   icon: string;
 }
@@ -11,10 +12,10 @@ const IconButton = (props: IconButtonProps) => {
   const { icon, className = '', children, ...rest } = props;
 
   return (
-    <div className={`icon-btn ${className}`.trim()} {...rest}>
+    <button type='button' className={`icon-btn ${className}`.trim()} {...rest}>
       <Icon icon={icon} />
       {children}
-    </div>
+    </button>
   );
 };
 

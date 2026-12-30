@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,6 +46,17 @@ describe('menu search', () => {
   afterEach(() => {
     cleanup();
     useAuthStore.getState().setAuthMenuList([]);
+  });
+
+  it('opens menu search from the toolbar with the keyboard', async () => {
+    const user = userEvent.setup();
+    const router = createMemoryRouter([{ path: '*', element: <SearchMenu /> }]);
+    render(<RouterProvider router={router} />);
+    await user.tab();
+    expect(screen.getByRole('button', { name: '搜索菜单' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByPlaceholderText(/菜单搜索/)).toHaveFocus());
+    router.dispose();
   });
 
   it('uses the latest keyword on Enter and ignores IME confirmation', async () => {

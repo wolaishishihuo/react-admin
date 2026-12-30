@@ -9,7 +9,7 @@ const ThemeSetting = () => {
     setGlobalState('themeDrawerVisible', true);
   }
 
-  return <IconButton icon='ri:settings-line' className='setting-btn' onClick={setThemeDrawerVisible} />;
+  return <IconButton icon='ri:settings-line' className='setting-btn' aria-label='主题设置' onClick={setThemeDrawerVisible} />;
 };
 
 export default ThemeSetting;
