@@ -22,6 +22,7 @@ import { ACCOUNT_PERMS, BUILTIN_USERNAMES } from '../constants';
 import { reportDeleteResult } from '../deleteResult';
 import { usePageConfirm } from '../usePageConfirm';
 import { useTableSelection } from '../useTableSelection';
+import { useTableStatus } from '../useTableStatus';
 import AccountFormModal, { AccountFormValues } from './components/AccountFormModal';
 import { getAccountColumns } from './config/columns';
 
@@ -32,6 +33,11 @@ const AccountManage = () => {
   const { hasPerm } = useAuthButton();
   const confirm = usePageConfirm();
   const { data: roles = [] } = useRoleOptionsQuery();
+  const status = useTableStatus<AccountItem>(
+    hasPerm(ACCOUNT_PERMS.UPDATE),
+    (record, status) => fetchUpdateAccount({ id: record.id, status }),
+    reload
+  );
 
   function openModal(record?: AccountItem) {
     setCurrent(record ?? null);
@@ -81,23 +87,16 @@ const AccountManage = () => {
     );
   }
 
-  async function handleToggleStatus(record: AccountItem, checked: boolean) {
-    if (!hasPerm(ACCOUNT_PERMS.UPDATE)) return;
-    await fetchUpdateAccount({ id: record.id, status: checked ? 1 : 0 });
-    await reload();
-  }
-
   async function requestAccounts(params: ReqAccountList) {
     return formatDataForProTable(await fetchGetAccountList(params));
   }
 
   const columns = getAccountColumns({
     roleNames: new Map(roles.map(role => [role.value, role.label])),
-    canUpdate: hasPerm(ACCOUNT_PERMS.UPDATE),
+    status,
     onEdit: openModal,
     onResetPassword: handleResetPassword,
-    onDelete: handleDelete,
-    onToggleStatus: handleToggleStatus
+    onDelete: handleDelete
   });
 
   return (
@@ -106,6 +105,11 @@ const AccountManage = () => {
         className='ant-pro-table-scroll'
         columns={columns}
         {...tableProps}
+        onLoad={rows => {
+          status.onLoad();
+          tableProps.onLoad(rows);
+        }}
+        onRequestError={status.onRequestError}
         bordered
         cardBordered
         rowKey='id'

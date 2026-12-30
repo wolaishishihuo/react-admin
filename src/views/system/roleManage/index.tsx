@@ -15,6 +15,7 @@ import { ROLE_PERMS, BUILTIN_ROLE_CODES } from '../constants';
 import { reportDeleteResult } from '../deleteResult';
 import { usePageConfirm } from '../usePageConfirm';
 import { useTableSelection } from '../useTableSelection';
+import { useTableStatus } from '../useTableStatus';
 import RoleFormModal from './components/RoleFormModal';
 import { getRoleColumns } from './config/columns';
 
@@ -26,6 +27,11 @@ const RoleManage = () => {
   const confirm = usePageConfirm();
   const { mutateAsync: saveRole } = useSaveRoleMutation();
   const { mutateAsync: deleteRoles } = useDeleteRolesMutation();
+  const status = useTableStatus<RoleItem>(
+    hasPerm(ROLE_PERMS.UPDATE),
+    (record, status) => saveRole({ id: record.id, status }),
+    reload
+  );
 
   function openModal(record?: RoleItem) {
     setCurrent(record ?? null);
@@ -56,21 +62,14 @@ const RoleManage = () => {
     );
   }
 
-  async function handleToggleStatus(record: RoleItem, checked: boolean) {
-    if (!hasPerm(ROLE_PERMS.UPDATE)) return;
-    await saveRole({ id: record.id, status: checked ? 1 : 0 });
-    await reload();
-  }
-
   async function requestRoles(params: ReqRoleList) {
     return formatDataForProTable(await fetchGetRoleList(params));
   }
 
   const columns = getRoleColumns({
-    canUpdate: hasPerm(ROLE_PERMS.UPDATE),
+    status,
     onEdit: openModal,
-    onDelete: handleDelete,
-    onToggleStatus: handleToggleStatus
+    onDelete: handleDelete
   });
 
   return (
@@ -79,6 +78,11 @@ const RoleManage = () => {
         className='ant-pro-table-scroll'
         columns={columns}
         {...tableProps}
+        onLoad={rows => {
+          status.onLoad();
+          tableProps.onLoad(rows);
+        }}
+        onRequestError={status.onRequestError}
         bordered
         cardBordered
         rowKey='id'

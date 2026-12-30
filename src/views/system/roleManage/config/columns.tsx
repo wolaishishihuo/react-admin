@@ -1,22 +1,21 @@
 import type { ProColumns } from '@ant-design/pro-components';
-import { Button, Space, Tag } from 'antd';
+import { Button, Space, Switch, Tag } from 'antd';
 
 import { RoleItem } from '@/apis/interface';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 
-import StatusSwitch from '../../components/StatusSwitch';
 import { ROLE_PERMS, BUILTIN_ROLE_CODES, STATUS_ENUM } from '../../constants';
+import type { TableStatus } from '../../useTableStatus';
 
 interface RoleColumnHandlers {
-  canUpdate: boolean;
+  status: TableStatus<RoleItem>;
   onEdit: (record: RoleItem) => void;
   onDelete: (rows: RoleItem[]) => void;
-  onToggleStatus: (record: RoleItem, checked: boolean) => Promise<void>;
 }
 
 export function getRoleColumns(handlers: RoleColumnHandlers): ProColumns<RoleItem>[] {
-  const { canUpdate, onEdit, onDelete, onToggleStatus } = handlers;
+  const { status, onEdit, onDelete } = handlers;
 
   return [
     { title: '角色名称', dataIndex: 'roleName', width: 160, ellipsis: true },
@@ -26,13 +25,7 @@ export function getRoleColumns(handlers: RoleColumnHandlers): ProColumns<RoleIte
       dataIndex: 'status',
       width: 100,
       valueEnum: STATUS_ENUM,
-      render: (_, record) => (
-        <StatusSwitch
-          disabled={!canUpdate || BUILTIN_ROLE_CODES.includes(record.roleCode)}
-          checked={record.status === 1}
-          onChange={checked => onToggleStatus(record, checked)}
-        />
-      )
+      render: (_, record) => <Switch {...status.switchProps(record, BUILTIN_ROLE_CODES.includes(record.roleCode))} />
     },
     {
       title: '菜单权限',
@@ -56,7 +49,7 @@ export function getRoleColumns(handlers: RoleColumnHandlers): ProColumns<RoleIte
               type='link'
               size='small'
               icon={<Icon className='text-14px' icon='ri:edit-line' />}
-              onClick={() => onEdit(record)}
+              {...status.editProps(record, onEdit)}
             >
               编辑
             </Button>

@@ -1,24 +1,23 @@
 import type { ProColumns } from '@ant-design/pro-components';
-import { Button, Space, Tag } from 'antd';
+import { Button, Space, Switch, Tag } from 'antd';
 
 import { AccountItem } from '@/apis/interface';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 
-import StatusSwitch from '../../components/StatusSwitch';
 import { ACCOUNT_PERMS, BUILTIN_USERNAMES, STATUS_ENUM } from '../../constants';
+import type { TableStatus } from '../../useTableStatus';
 
 interface AccountColumnHandlers {
-  canUpdate: boolean;
+  status: TableStatus<AccountItem>;
   roleNames: Map<string, string>;
   onEdit: (record: AccountItem) => void;
   onResetPassword: (record: AccountItem) => void;
   onDelete: (rows: AccountItem[]) => void;
-  onToggleStatus: (record: AccountItem, checked: boolean) => Promise<void>;
 }
 
 export function getAccountColumns(handlers: AccountColumnHandlers): ProColumns<AccountItem>[] {
-  const { canUpdate, roleNames, onEdit, onResetPassword, onDelete, onToggleStatus } = handlers;
+  const { status, roleNames, onEdit, onResetPassword, onDelete } = handlers;
 
   return [
     { title: '用户名', dataIndex: 'username', width: 140, copyable: true },
@@ -53,13 +52,7 @@ export function getAccountColumns(handlers: AccountColumnHandlers): ProColumns<A
       dataIndex: 'status',
       width: 100,
       valueEnum: STATUS_ENUM,
-      render: (_, record) => (
-        <StatusSwitch
-          disabled={!canUpdate || BUILTIN_USERNAMES.includes(record.username)}
-          checked={record.status === 1}
-          onChange={checked => onToggleStatus(record, checked)}
-        />
-      )
+      render: (_, record) => <Switch {...status.switchProps(record, BUILTIN_USERNAMES.includes(record.username))} />
     },
     { title: '创建时间', dataIndex: 'createTime', width: 180, search: false },
     {
@@ -75,7 +68,7 @@ export function getAccountColumns(handlers: AccountColumnHandlers): ProColumns<A
               type='link'
               size='small'
               icon={<Icon className='text-14px' icon='ri:edit-line' />}
-              onClick={() => onEdit(record)}
+              {...status.editProps(record, onEdit)}
             >
               编辑
             </Button>

@@ -1,23 +1,22 @@
 import type { ProColumns } from '@ant-design/pro-components';
-import { Button, Tag } from 'antd';
+import { Button, Switch, Tag } from 'antd';
 
 import { MenuItem } from '@/apis/interface';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 
-import StatusSwitch from '../../components/StatusSwitch';
 import { MENU_PERMS, STATUS_ENUM } from '../../constants';
+import type { TableStatus } from '../../useTableStatus';
 
 interface MenuColumnHandlers {
-  canUpdate: boolean;
+  status: TableStatus<MenuItem>;
   onAddChild: (record: MenuItem) => void;
   onEdit: (record: MenuItem) => void;
   onDelete: (record: MenuItem) => void;
-  onToggleStatus: (record: MenuItem, checked: boolean) => Promise<void>;
 }
 
 export function getMenuColumns(handlers: MenuColumnHandlers): ProColumns<MenuItem>[] {
-  const { canUpdate, onAddChild, onEdit, onDelete, onToggleStatus } = handlers;
+  const { status, onAddChild, onEdit, onDelete } = handlers;
 
   return [
     {
@@ -65,9 +64,7 @@ export function getMenuColumns(handlers: MenuColumnHandlers): ProColumns<MenuIte
       dataIndex: 'status',
       width: 90,
       valueEnum: STATUS_ENUM,
-      render: (_, record) => (
-        <StatusSwitch disabled={!canUpdate} checked={record.status === 1} onChange={checked => onToggleStatus(record, checked)} />
-      )
+      render: (_, record) => <Switch {...status.switchProps(record)} />
     },
     {
       title: '操作',
@@ -92,7 +89,7 @@ export function getMenuColumns(handlers: MenuColumnHandlers): ProColumns<MenuIte
               type='link'
               size='small'
               icon={<Icon className='text-14px' icon='ri:edit-line' />}
-              onClick={() => onEdit(record)}
+              {...status.editProps(record, onEdit)}
             >
               编辑
             </Button>

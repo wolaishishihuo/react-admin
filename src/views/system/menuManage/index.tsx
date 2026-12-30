@@ -13,6 +13,7 @@ import { formatDataForProTable } from '@/utils';
 
 import { MENU_PERMS } from '../constants';
 import { usePageConfirm } from '../usePageConfirm';
+import { useTableStatus } from '../useTableStatus';
 import MenuFormModal from './components/MenuFormModal';
 import { getMenuColumns } from './config/columns';
 
@@ -41,6 +42,11 @@ const MenuManage = () => {
   const { hasPerm } = useAuthButton();
   const confirm = usePageConfirm();
   const { saveMenu, deleteMenu } = useMenuMutations();
+  const status = useTableStatus<MenuItem>(
+    hasPerm(MENU_PERMS.UPDATE),
+    (record, status) => saveMenu({ ...record, status }),
+    () => actionRef.current?.reload()
+  );
 
   function resetExpansion() {
     // 重复重置时 ProTable 可能不发请求，保留当前展开状态直到新数据到达。
@@ -48,6 +54,7 @@ const MenuManage = () => {
   }
 
   function handleLoad(rows: MenuItem[]) {
+    status.onLoad();
     if (!expandOnLoad.current) return;
     expandOnLoad.current = false;
     setExpandedRowKeys(getParentIds(rows));
@@ -82,22 +89,15 @@ const MenuManage = () => {
     );
   }
 
-  async function handleToggleStatus(record: MenuItem, checked: boolean) {
-    if (!hasPerm(MENU_PERMS.UPDATE)) return;
-    await saveMenu({ ...record, status: checked ? 1 : 0 });
-    await actionRef.current?.reload();
-  }
-
   async function requestMenus(params: ReqMenuList) {
     return formatDataForProTable(await fetchGetMenuList(params));
   }
 
   const columns = getMenuColumns({
-    canUpdate: hasPerm(MENU_PERMS.UPDATE),
+    status,
     onAddChild: record => openModal({ parentId: record.id }),
     onEdit: openModal,
-    onDelete: handleDelete,
-    onToggleStatus: handleToggleStatus
+    onDelete: handleDelete
   });
 
   return (
@@ -117,6 +117,7 @@ const MenuManage = () => {
         onSubmit={resetExpansion}
         onReset={resetExpansion}
         onLoad={handleLoad}
+        onRequestError={status.onRequestError}
         request={requestMenus}
         toolBarRender={() => [
           <AuthButton key='add' authority={MENU_PERMS.CREATE}>
