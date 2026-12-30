@@ -28,14 +28,24 @@ function make401(config: InternalAxiosRequestConfig) {
   });
 }
 
-function makeOk(config: InternalAxiosRequestConfig, data: unknown) {
+function makeResponse(config: InternalAxiosRequestConfig, data: unknown) {
   return {
     config,
-    data: { code: ResultEnum.SUCCESS, data, msg: 'ok' },
+    data,
     headers: {},
     status: 200,
     statusText: 'OK'
   };
+}
+
+function makeOk(config: InternalAxiosRequestConfig, data: unknown) {
+  return makeResponse(config, { code: ResultEnum.SUCCESS, data, msg: 'ok' });
+}
+
+function mockJsonResponse(data: unknown) {
+  const blob = new Blob([JSON.stringify(data)], { type: 'application/json;charset=UTF-8' });
+  http.service.defaults.adapter = async config => makeResponse(config, config.responseType === 'blob' ? blob : data);
+  return blob;
 }
 
 describe('RequestHttp 401 & cancellation lifecycle', () => {
@@ -210,15 +220,30 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
     expect(mockMessageError).not.toHaveBeenCalled();
   });
 
+  it.each([{ code: '200' }, { code: null }, {}])('accepts a valid refresh token response with %j', async envelope => {
+    http.service.defaults.adapter = async config => {
+      if (config.headers.get('Authorization') === 'Bearer old-token') throw make401(config);
+      return makeOk(config, 'ok');
+    };
+    http.refreshService.defaults.adapter = async config =>
+      makeResponse(config, { ...envelope, data: { accessToken: 'new-token' } });
+    await expect(http.get('/expired')).resolves.toMatchObject({ data: 'ok' });
+    expect(useUserStore.getState().token).toBe('new-token');
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
   it.each([
     { code: 200, data: { accessToken: '  ' } },
+    { code: 0, data: { accessToken: 'invalid' } },
+    { code: '0', data: { accessToken: 'invalid' } },
+    { code: '2e2', data: { accessToken: 'invalid' } },
     { code: 401, data: { accessToken: 'invalid' } }
   ])('rejects invalid refresh responses without replaying the request: %j', async data => {
     const send = vi.fn(async (config: InternalAxiosRequestConfig) => {
       throw make401(config);
     });
     http.service.defaults.adapter = send;
-    http.refreshService.defaults.adapter = async config => ({ ...makeOk(config, null), data });
+    http.refreshService.defaults.adapter = async config => makeResponse(config, data);
     await expect(http.get('/expired')).rejects.toThrow('Refresh token failed');
     expect(send).toHaveBeenCalledOnce();
     expect(useUserStore.getState().token).toBe('');
@@ -356,69 +381,71 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
     expect(mockMessageError).not.toHaveBeenCalled();
   });
 
-  it('rejects business error codes with an Error instance preserving code', async () => {
-    http.service.defaults.adapter = async config => ({
-      config,
-      data: { code: 40001, data: null, msg: '参数不合法' },
-      headers: {},
-      status: 200,
-      statusText: 'OK'
-    });
+  it.each([{ code: 200 }, { code: '200' }, { code: ' 200 ' }, { code: null }, { id: 1 }])(
+    'preserves successful JSON responses and downloads with %j',
+    async data => {
+      const blob = mockJsonResponse(data);
+      await expect(http.get('/item')).resolves.toEqual(data);
+      await expect(http.download('/export')).resolves.toBe(blob);
+      expect(mockMessageError).not.toHaveBeenCalled();
+    }
+  );
 
-    await expect(http.get('/bad-biz')).rejects.toMatchObject({
-      name: 'ApiError',
-      message: '参数不合法',
-      code: 40001
-    });
-    expect(mockMessageError).toHaveBeenCalledWith('参数不合法');
+  it.each([
+    ['application/json', '[{"id":1}]'],
+    ['application/json', 'invalid JSON'],
+    ['application/octet-stream', '{"code":500}']
+  ])('returns the original %s file for %s', async (type, content) => {
+    const blob = new Blob([content], { type });
+    http.service.defaults.adapter = async config => makeResponse(config, blob);
+    await expect(http.download('/export')).resolves.toBe(blob);
+    expect(mockMessageError).not.toHaveBeenCalled();
   });
 
-  it('rejects JSON error Blobs on download while allowing ordinary JSON file downloads', async () => {
-    http.service.defaults.adapter = async config => {
-      if (config.url === '/export-fail') {
-        return {
-          config,
-          data: new Blob([JSON.stringify({ code: 500, msg: '导出数量超限' })], { type: 'application/json' }),
-          headers: {},
-          status: 200,
-          statusText: 'OK'
-        };
-      }
-      return {
-        config,
-        data: new Blob([JSON.stringify([{ id: 1 }])], { type: 'application/json' }),
-        headers: {},
-        status: 200,
-        statusText: 'OK'
-      };
-    };
-
-    await expect(http.download('/export-fail')).rejects.toThrow('导出数量超限');
-    expect(mockMessageError).toHaveBeenCalledWith('导出数量超限');
-
-    const okBlob = await http.download('/export-json-file');
-    expect(okBlob).toBeInstanceOf(Blob);
-    expect(okBlob.type).toBe('application/json');
+  it('keeps a readable error for silent requests even when the backend message is blank', async () => {
+    mockJsonResponse({ code: 0, msg: '   ' });
+    await expect(http.post('/logout', {}, { silent: true })).rejects.toThrow('请求失败');
+    await expect(http.download('/export', {}, { silent: true })).rejects.toThrow('请求失败');
+    expect(mockMessageError).not.toHaveBeenCalled();
   });
 
-  it('uses backend msg for 4xx errors but hides raw backend msg on 5xx errors', async () => {
+  it('discards a JSON download when the session ends while reading the file', async () => {
+    const data = { code: 0, msg: '上个会话的提示' };
+    const blob = mockJsonResponse(data);
+    const reading = deferred<void>();
+    const content = deferred<string>();
+    vi.spyOn(blob, 'text').mockImplementation(() => {
+      reading.resolve();
+      return content.promise;
+    });
+    const pending = http.download('/export');
+    await reading.promise;
+    clearAuthSession();
+    content.resolve(JSON.stringify(data));
+    await expect(pending).rejects.toSatisfy(axios.isCancel);
+    expect(mockMessageError).not.toHaveBeenCalled();
+  });
+
+  it.each([0, '0', '', '2e2', 401, 500, 40001])('rejects business code %j for JSON responses and downloads', async code => {
+    const data = { code, data: null, msg: ' 参数不合法 ' };
+    const error = { name: 'ApiError', message: '参数不合法', code, data };
+    mockJsonResponse(data);
+    const refresh = vi.fn();
+    http.refreshService.defaults.adapter = refresh;
+    await expect(http.get('/bad-biz')).rejects.toMatchObject(error);
+    expect(mockMessageError).toHaveBeenCalledExactlyOnceWith(error.message);
+    await expect(http.download('/export')).rejects.toMatchObject(error);
+    expect(mockMessageError).toHaveBeenCalledTimes(2);
+    expect(mockMessageError).toHaveBeenLastCalledWith(error.message);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it.each(['json', 'blob'])('uses backend msg for 4xx errors and hides it on 5xx errors (%s)', async type => {
     http.service.defaults.adapter = async config => {
-      if (config.url === '/client-err') {
-        throw new AxiosError('Bad Request', 'ERR_BAD_REQUEST', config, undefined, {
-          config,
-          data: { msg: '手机号已存在' },
-          headers: {},
-          status: 400,
-          statusText: 'Bad Request'
-        });
-      }
-      throw new AxiosError('Internal Server Error', 'ERR_BAD_RESPONSE', config, undefined, {
-        config,
-        data: { msg: 'java.sql.SQLException: internal stack' },
-        headers: {},
-        status: 500,
-        statusText: 'Internal Server Error'
-      });
+      const status = config.url === '/client-err' ? 400 : 500;
+      const payload = { msg: status === 400 ? '手机号已存在' : 'java.sql.SQLException: internal stack' };
+      const data = type === 'blob' ? new Blob([JSON.stringify(payload)], { type: 'application/json' }) : payload;
+      throw new AxiosError('Failed', undefined, config, undefined, { ...makeResponse(config, data), status });
     };
 
     await expect(http.post('/client-err')).rejects.toThrow();

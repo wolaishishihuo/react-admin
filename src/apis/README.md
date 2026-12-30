@@ -29,6 +29,8 @@ src/apis/modules/<module>/
 
 - 业务代码禁止直接 import `axios` 或在页面拼业务请求（`oxlint` 已拦截）。
 - HTTP 单例已统一处理 token 注入、请求取消、401 续签与并发重放、业务码错误、超时及断网提示：
+  - 普通响应、JSON 文件下载和续签共用 `ResultEnum.SUCCESS`。当前接受 `200` 和去除首尾空白后的 `"200"`，`0`、`"0"` 和空字符串均视为失败。缺少 `code` 或值为 `null` 时跳过业务码检查，续签仍需有效的访问令牌。
+  - 仅 HTTP 状态码 401 触发自动续签判断，HTTP 200 下的业务码 `401` 按普通业务错误处理。
   - 被取消请求（`axios.isCancel`）静默不提示；
   - 后台静默轮询或登出接口按需传 `{ silent: true }` / `{ skipAuthRefresh: true }`；
   - 全屏遮罩传 `{ loading: true }`；文件下载走 `http.download`；组件外路由跳转用 `window.$navigate`。

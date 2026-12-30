@@ -48,37 +48,38 @@ function formatToken(token: null | string) {
   return token ? `Bearer ${token}` : null;
 }
 
-/** 解析下载接口返回 JSON 业务错误 Blob（仅当含非成功 code 时判错，不误伤普通 .json 文件下载） */
-async function extractBlobApiError(blob: Blob): Promise<ApiError | null> {
-  if (!blob.type.toLowerCase().includes('application/json')) return null;
-  try {
-    const parsed = JSON.parse(await blob.text()) as Record<string, unknown>;
-    if (parsed && typeof parsed === 'object' && 'code' in parsed && parsed.code !== ResultEnum.SUCCESS) {
-      const msg = typeof parsed.msg === 'string' && parsed.msg.trim() ? parsed.msg.trim() : '请求失败';
-      return new ApiError(msg, parsed.code as string | number, parsed);
-    }
-  } catch {
-    // 非合法 JSON，按正常文件流放行
-  }
-  return null;
+/** 兼容未提供业务码的响应。显式的 0 也要与成功码比较。 */
+function hasBusinessError(code: unknown) {
+  if (code == null) return false;
+  return typeof code === 'string' ? code.trim() !== String(ResultEnum.SUCCESS) : code !== ResultEnum.SUCCESS;
 }
 
-/** 仅 4xx 响应优先展示后端短 msg；5xx 统一走友好文案避免暴露内部堆栈 */
-async function extractClientErrorMessage(response?: AxiosResponse): Promise<string | undefined> {
-  if (!response || response.status < 400 || response.status >= 500) return undefined;
-  let payload: unknown = response.data;
-  if (payload instanceof Blob && payload.type.toLowerCase().includes('application/json')) {
-    try {
-      payload = JSON.parse(await payload.text());
-    } catch {
-      return undefined;
-    }
+/** 只读取 JSON 错误信息，正常下载仍返回原始 Blob。 */
+async function readJsonBlob(blob: Blob, signal?: AxiosRequestConfig['signal']) {
+  if (!blob.type.toLowerCase().includes('application/json')) return;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(await blob.text());
+  } catch {
+    // 文件内容可能不是合法 JSON，按原文件处理。
   }
-  if (payload && typeof payload === 'object' && 'msg' in payload) {
-    const msg = (payload as { msg?: unknown }).msg;
-    if (typeof msg === 'string' && msg.trim()) return msg.trim();
+  // Axios 完成响应后，读取文件期间仍可能取消请求或切换账号。
+  if (signal?.aborted) throw new axios.CanceledError();
+  return payload;
+}
+
+function getResponseMessage(payload: unknown) {
+  if (payload && typeof payload === 'object' && 'msg' in payload && typeof payload.msg === 'string') {
+    return payload.msg.trim();
   }
-  return undefined;
+}
+
+/** 仅 4xx 展示后端提示，避免 5xx 暴露内部堆栈。 */
+async function extractClientErrorMessage(response: AxiosResponse<unknown>) {
+  const { status, data, config } = response;
+  if (status < 400 || status >= 500) return;
+  const payload = data instanceof Blob ? await readJsonBlob(data, config.signal) : data;
+  return getResponseMessage(payload);
 }
 
 function mergeAbortSignals(primary: AbortSignal, external?: AxiosRequestConfig['signal']): AxiosRequestConfig['signal'] {
@@ -134,18 +135,11 @@ class RequestHttp {
       async (response: AxiosResponse) => {
         const { config: reqConfig, data } = response;
         if (reqConfig.loading) tryHideFullScreenLoading();
-        if (data instanceof Blob) {
-          const blobError = await extractBlobApiError(data);
-          if (blobError) {
-            if (!reqConfig.silent) message.error(blobError.message);
-            return Promise.reject(blobError);
-          }
-          return data;
-        }
-        if (data?.code && data.code !== ResultEnum.SUCCESS) {
-          const msg = typeof data.msg === 'string' && data.msg ? data.msg : '请求失败';
+        const payload = data instanceof Blob ? await readJsonBlob(data, reqConfig.signal) : data;
+        if (hasBusinessError(payload?.code)) {
+          const msg = getResponseMessage(payload) || '请求失败';
           if (!reqConfig.silent) message.error(msg);
-          return Promise.reject(new ApiError(msg, data.code, data));
+          throw new ApiError(msg, payload.code, payload);
         }
         return data;
       },
@@ -191,7 +185,7 @@ class RequestHttp {
       if (signal.aborted || useUserStore.getState().token !== token) throw new axios.CanceledError('Session changed');
 
       const next = readTokens(data?.data);
-      if (!next.accessToken || (data?.code != null && Number(data.code) !== ResultEnum.SUCCESS)) {
+      if (!next.accessToken || hasBusinessError(data?.code)) {
         throw new Error('Refresh token failed');
       }
       this.lastRefreshedToken = next.accessToken;

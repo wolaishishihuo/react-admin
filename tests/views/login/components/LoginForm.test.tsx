@@ -66,10 +66,20 @@ function submitLogin(response: unknown, from?: string) {
 
 describe('LoginForm', () => {
   it('replaces login with the original authorized page after permissions load', async () => {
-    const router = submitLogin({ code: 200, data: { accessToken: 'token' } }, '/reports?id=42#profile');
+    const router = submitLogin({ code: '200', data: { accessToken: 'token' } }, '/reports?id=42#profile');
     expect(await screen.findByText('报表')).toBeInTheDocument();
     expect(router.state.location).toMatchObject({ pathname: '/reports', search: '?id=42', hash: '#profile' });
     expect(router.state.historyAction).toBe('REPLACE');
+    router.dispose();
+  });
+
+  it('ignores tokens on business failure and shows a single fallback message for blank msg', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const router = submitLogin({ code: 0, msg: '   ', data: { accessToken: 'token', refreshToken: 'refresh' } });
+    await waitFor(() => expect(error).toHaveBeenCalledExactlyOnceWith('请求失败'));
+    expect(useUserStore.getState()).toMatchObject({ token: '', refreshToken: '' });
+    expect(loginApi.fetchGetAuthMenuList).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe(LOGIN_URL);
     router.dispose();
   });
 
