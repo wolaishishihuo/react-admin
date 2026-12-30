@@ -27,9 +27,11 @@ React Admin 一款基于 React 19、React-Router v7、TanStack Query v5、Zustan
 - 发布前执行 `pnpm build:pro && pnpm preview`。`pnpm preview` 只预览已有的 `dist/`，修改源码或环境配置后需重新构建。
 - 用 `git add <文件路径>` 暂存文件，或用 `git add -p` 选择改动片段。执行 `git diff --cached` 核对后，运行 `pnpm commit` 交互式提交。按功能分批提交后，再按需执行 `git push`。
 
-### 部署路径
+### 部署路径与压缩
 
 - 部署到 `/admin/` 时，构建前设置 `VITE_PUBLIC_PATH=/admin/`。使用 `VITE_ROUTER_MODE=history` 时，服务器需将该目录内未匹配静态文件的页面请求回退到 `/admin/index.html`。默认 Hash 模式的地址形如 `/admin/#/home/index`。两种模式的菜单路径都保持 `/home/index`。
+- `VITE_BUILD_COMPRESS` 默认是 `none`，可选 `gzip`、`brotli` 或 `gzip,brotli`。仅压缩大于 1 KiB 的 JS、MJS、JSON、CSS 和 HTML 文件。
+- 默认保留原件。仅当服务器能按客户端支持的编码提供预压缩文件时，才考虑设置 `VITE_BUILD_COMPRESS_DELETE_ORIGIN_FILE=true`。全部压缩成功后才删除对应的未压缩文件。
 
 ### 资源与演示数据
 

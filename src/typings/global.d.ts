@@ -6,7 +6,7 @@ declare interface ViteEnv {
   VITE_OPEN: boolean;
   VITE_REPORT: boolean;
   VITE_ROUTER_MODE: 'hash' | 'history';
-  VITE_BUILD_COMPRESS: 'gzip' | 'brotli' | 'gzip,brotli' | 'none';
+  VITE_BUILD_COMPRESS: 'gzip' | 'brotli' | 'gzip,brotli' | 'brotli,gzip' | 'none';
   VITE_BUILD_COMPRESS_DELETE_ORIGIN_FILE: boolean;
   VITE_PUBLIC_PATH: string;
   VITE_API_URL: string;
