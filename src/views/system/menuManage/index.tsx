@@ -8,10 +8,11 @@ import { fetchGetMenuList, useMenuMutations } from '@/apis/modules/system';
 import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 import useAuthButton from '@/hooks/useAuthButton';
-import { message, modal } from '@/hooks/useMessage';
+import { message } from '@/hooks/useMessage';
 import { formatDataForProTable } from '@/utils';
 
 import { MENU_PERMS } from '../constants';
+import { usePageConfirm } from '../usePageConfirm';
 import MenuFormModal from './components/MenuFormModal';
 import { getMenuColumns } from './config/columns';
 
@@ -38,6 +39,7 @@ const MenuManage = () => {
   const [expandedRowKeys, setExpandedRowKeys] = useState<readonly Key[]>([]);
   const expandOnLoad = useRef(true);
   const { hasPerm } = useAuthButton();
+  const confirm = usePageConfirm();
   const { saveMenu, deleteMenu } = useMenuMutations();
 
   function resetExpansion() {
@@ -70,17 +72,14 @@ const MenuManage = () => {
 
   function handleDelete(record: MenuItem) {
     if (!hasPerm(MENU_PERMS.DELETE)) return;
-    modal.confirm({
-      title: '温馨提示',
-      content: `确认删除「${record.title}」？如有子菜单，将一并删除。`,
-      okText: '确认',
-      cancelText: '取消',
-      onOk: async () => {
-        await deleteMenu(record.id);
+    confirm(
+      `确认删除「${record.title}」？如有子菜单，将一并删除。`,
+      () => deleteMenu(record.id),
+      async () => {
         message.success('删除成功');
         await actionRef.current?.reload();
       }
-    });
+    );
   }
 
   async function handleToggleStatus(record: MenuItem, checked: boolean) {

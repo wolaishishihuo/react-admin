@@ -8,11 +8,12 @@ import AuthButton from '@/components/AuthButton';
 import { Icon } from '@/components/Icon';
 import { pagination } from '@/config/proTable';
 import useAuthButton from '@/hooks/useAuthButton';
-import { message, modal } from '@/hooks/useMessage';
+import { message } from '@/hooks/useMessage';
 import { formatDataForProTable } from '@/utils';
 
 import { ROLE_PERMS, BUILTIN_ROLE_CODES } from '../constants';
 import { reportDeleteResult } from '../deleteResult';
+import { usePageConfirm } from '../usePageConfirm';
 import { useTableSelection } from '../useTableSelection';
 import RoleFormModal from './components/RoleFormModal';
 import { getRoleColumns } from './config/columns';
@@ -22,6 +23,7 @@ const RoleManage = () => {
   const [current, setCurrent] = useState<RoleItem | null>(null);
   const { selectedRows, reload, tableProps } = useTableSelection<RoleItem>();
   const { hasPerm } = useAuthButton();
+  const confirm = usePageConfirm();
   const { mutateAsync: saveRole } = useSaveRoleMutation();
   const { mutateAsync: deleteRoles } = useDeleteRolesMutation();
 
@@ -45,16 +47,13 @@ const RoleManage = () => {
       message.warning('系统内置角色不可删除');
       return;
     }
-    modal.confirm({
-      title: '温馨提示',
-      content: `确认删除角色 ${rows.map(row => `「${row.roleName}」`).join('、')} ？`,
-      okText: '确认',
-      cancelText: '取消',
-      onOk: async () => {
-        const results = await deleteRoles(rows.map(row => row.id));
+    confirm(
+      `确认删除角色 ${rows.map(row => `「${row.roleName}」`).join('、')} ？`,
+      () => deleteRoles(rows.map(row => row.id)),
+      async results => {
         if (reportDeleteResult(results)) await reload();
       }
-    });
+    );
   }
 
   async function handleToggleStatus(record: RoleItem, checked: boolean) {
