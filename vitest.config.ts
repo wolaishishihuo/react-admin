@@ -25,6 +25,8 @@ export default defineConfig({
   test: {
     dir: './tests',
     environment: 'jsdom',
+    // Node 26 的全局 localStorage 会遮住 jsdom 为每个测试环境提供的浏览器存储。
+    execArgv: ['--no-experimental-webstorage'],
     setupFiles: ['./tests/setup.ts'],
     restoreMocks: true,
     clearMocks: true

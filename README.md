@@ -23,6 +23,7 @@ React Admin 一款基于 React 19、React-Router v7、TanStack Query v5、Zustan
 
 ### 构建预览与提交
 
+- 使用 pnpm 安装依赖。Node.js 版本需满足 `^22.22.2 || ^24.15.0 || >=26.0.0`，以兼容项目的构建、测试和提交工具。
 - 发布前执行 `pnpm build:pro && pnpm preview`。`pnpm preview` 只预览已有的 `dist/`，修改源码或环境配置后需重新构建。
 - 用 `git add <文件路径>` 暂存文件，或用 `git add -p` 选择改动片段。执行 `git diff --cached` 核对后，运行 `pnpm commit` 交互式提交。按功能分批提交后，再按需执行 `git push`。
 
