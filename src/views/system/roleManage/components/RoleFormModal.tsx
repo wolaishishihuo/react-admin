@@ -2,7 +2,7 @@ import { Button, Col, Spin, Form, Input, Modal, Row, Switch, Tree } from 'antd';
 import { useEffect } from 'react';
 
 import { MenuItem, ReqCreateRole, RoleItem } from '@/apis/interface';
-import { useMenuOptionsQuery } from '@/apis/modules/system';
+import { resolveMenuGrants, useMenuOptionsQuery } from '@/apis/modules/system';
 
 import { BUILTIN_ROLE_CODES } from '../../constants';
 import { useModalSubmit, enableStatusSwitchProps, formModalClassName, formModalStyles, formModalWidth } from '../../formModal';
@@ -16,26 +16,27 @@ interface RoleFormModalProps {
 
 const emptyRole: ReqCreateRole = { roleName: '', roleCode: '', status: 1, menuIds: [], remark: '' };
 
-// 接口包含半选目录的 ID。回显时只交给 Tree 已授权的叶子，否则目录会勾选整棵子树。
-function checkedLeaves(menus: MenuItem[], selected: Set<string>): string[] {
-  return menus.flatMap(item => {
-    if (item.children?.length) return checkedLeaves(item.children, selected);
-    return selected.has(item.id) ? [item.id] : [];
-  });
-}
-
 const RoleFormModal = (props: RoleFormModalProps) => {
   const { open, current, onSubmit, onCancel } = props;
   const [form] = Form.useForm<ReqCreateRole>();
   const { data: menus, isLoading, isError, refetch } = useMenuOptionsQuery(open);
   const isBuiltin = !!current && BUILTIN_ROLE_CODES.includes(current.roleCode);
+  // 等菜单树加载后再初始化权限草稿，避免半选目录在子项移走后变成授权叶子。
+  const { menuIds: initialMenuIds, ...initialValues } = current ?? emptyRole;
 
-  const submitProps = useModalSubmit(form, onSubmit, onCancel);
+  const submitProps = useModalSubmit(form, handleSubmit, onCancel);
+
+  function checkedLeaves(ids: string[] = []) {
+    return resolveMenuGrants(menus ?? [], ids).checkedKeys;
+  }
+
+  function handleSubmit(values: ReqCreateRole) {
+    const { menuIds } = resolveMenuGrants(menus ?? [], values.menuIds);
+    return onSubmit({ ...values, menuIds });
+  }
 
   useEffect(() => {
-    if (!open) return;
-    form.resetFields();
-    form.setFieldsValue(current ?? emptyRole);
+    if (open) form.resetFields();
   }, [open, current, form]);
 
   return (
@@ -55,7 +56,7 @@ const RoleFormModal = (props: RoleFormModalProps) => {
         disabled={submitProps.confirmLoading}
         layout='vertical'
         preserve={false}
-        initialValues={emptyRole}
+        initialValues={initialValues}
       >
         <Row gutter={16}>
           <Col span={12}>
@@ -92,14 +93,12 @@ const RoleFormModal = (props: RoleFormModalProps) => {
             className='mb-0'
             label='菜单权限'
             name='menuIds'
+            initialValue={checkedLeaves(initialMenuIds)}
             trigger='onCheck'
             validateTrigger='onCheck'
-            getValueProps={ids => ({ checkedKeys: checkedLeaves(menus, new Set(ids)) })}
-            getValueFromEvent={(keys: string[], info: { halfCheckedKeys?: string[] }) => [
-              ...keys,
-              ...(info.halfCheckedKeys ?? [])
-            ]}
-            rules={[{ required: true, type: 'array', min: 1, message: '请选择菜单权限' }]}
+            getValueProps={ids => ({ checkedKeys: checkedLeaves(ids) })}
+            getValueFromEvent={checkedLeaves}
+            rules={[{ required: true, type: 'array', min: 1, transform: checkedLeaves, message: '请选择菜单权限' }]}
           >
             <Tree<MenuItem>
               className='system-form-tree'

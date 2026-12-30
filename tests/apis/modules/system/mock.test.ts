@@ -74,6 +74,42 @@ describe('system mock store', () => {
   });
 
   describe('roles', () => {
+    it('rebuilds only the ancestors of granted leaves after moves and deletion', () => {
+      const grants = () => mock.getRoles().find(role => role.roleCode === 'user')!.menuIds;
+      const system = mock.getMenuTree().find(menu => menu.id === 'system')!;
+      const [account, role] = system.children!;
+      mock.updateMenu({ ...account, parentId: 'template' });
+      expect(grants()).toEqual(['home', 'system', 'roleManage', 'template', 'accountManage']);
+      mock.updateMenu({ ...role, parentId: 'template' });
+      expect(grants()).toEqual(['home', 'template', 'accountManage', 'roleManage']);
+      mock.deleteMenu('template');
+      expect(grants()).toEqual(['home']);
+    });
+
+    it('never turns a former parent into a grant when the last child leaves', () => {
+      const system = mock.getMenuTree().find(menu => menu.id === 'system')!;
+      const grants = () => mock.getRoles().find(role => role.roleCode === 'user')!.menuIds;
+      mock.deleteMenu('menuManage');
+      mock.deleteMenu('roleManage');
+      mock.updateMenu({ ...system.children![0], parentId: '' });
+      expect(grants()).toEqual(['home', 'accountManage']);
+      mock.updateMenu({ ...system, type: 'menu', element: '/system/index' });
+      expect(grants()).toEqual(['home', 'accountManage']);
+    });
+
+    it('does not grant new descendants or restore an old grant when the child is removed', () => {
+      const guest = () => mock.getRoles().find(role => role.roleCode === 'guest')!;
+      const original = guest();
+      const home = mock.getMenuTree()[0];
+      const child = mock.createMenu({ ...home, id: 'child', parentId: home.id });
+      expect(guest().menuIds).toEqual([]);
+      expect(() => mock.updateRole(original)).toThrow('菜单权限');
+      mock.updateRole({ ...guest(), menuIds: [child.id] });
+      expect(guest().menuIds).toEqual(['home', 'child']);
+      mock.deleteMenu(child.id);
+      expect(guest().menuIds).toEqual([]);
+    });
+
     it('keeps sibling grants but drops a half-checked directory when its last granted child is removed', () => {
       const grants = () => mock.getRoles().find(item => item.roleCode === 'user')!.menuIds;
       mock.deleteMenu('accountManage');
@@ -163,6 +199,15 @@ describe('system mock store', () => {
   });
 
   describe('menus', () => {
+    it('creates only the new directory when the input comes from an existing row', () => {
+      const [, system] = mock.getMenuTree();
+      const original = mock.getRoles().find(role => role.roleCode === 'user')!.menuIds;
+      const copy = mock.createMenu({ ...system, id: undefined, path: '/copy' });
+      expect(copy.children).toBeUndefined();
+      expect(system.children).toHaveLength(3);
+      expect(mock.getRoles().find(role => role.roleCode === 'user')!.menuIds).toEqual(original);
+    });
+
     it('keeps generated menu IDs distinct from existing menu keys', () => {
       const home = mock.getMenuTree().find(menu => menu.id === 'home')!;
       const existing = mock.createMenu({ ...home, id: 'menu_1', path: '/first' });

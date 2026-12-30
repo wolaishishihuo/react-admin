@@ -12,6 +12,8 @@ import type {
 import authMenuList from '@/assets/json/authMenuList.json';
 import { RouteObjectType } from '@/routers/interface';
 
+import { resolveMenuGrants } from './menuGrants';
+
 const USER_MENU_IDS = ['home', 'system', 'accountManage', 'roleManage'];
 
 function formatTime(date = new Date()) {
@@ -56,7 +58,7 @@ function createSeedRoles(): RoleItem[] {
       roleCode: 'admin',
       status: 1,
       remark: '拥有系统全部菜单权限',
-      menuIds: getMenuIds(menuList),
+      menuIds: resolveMenuGrants(menuList, 'all').menuIds,
       createTime: '2024-01-01 10:00:00'
     },
     {
@@ -161,8 +163,13 @@ function findMenu(id: string, tree = menuList): MenuItem | undefined {
   }
 }
 
-function getMenuIds(tree = menuList): string[] {
-  return tree.flatMap(item => [item.id, ...(item.children ? getMenuIds(item.children) : [])]);
+function syncRoleMenus(previousParentId?: string) {
+  roleList = roleList.map(role => {
+    // 最后一个子项移走或删除后，原上级不能从半选目录变成已授权叶子。
+    const ids = role.menuIds.filter(id => id !== previousParentId);
+    const { menuIds } = resolveMenuGrants(menuList, role.roleCode === 'admin' ? 'all' : ids);
+    return { ...role, menuIds };
+  });
 }
 
 export function getMenuTree() {
@@ -213,12 +220,12 @@ function removeMenuFromTree(list: MenuItem[], id: string): MenuItem | undefined 
 }
 
 export function createMenu(record: ReqCreateMenu) {
-  const ids = new Set(getMenuIds());
   let id = record.id;
-  if (id && ids.has(id)) throw new RangeError('菜单 ID 已存在');
-  while (!id || ids.has(id)) id = `menu_${nextId++}`;
-  const menu: MenuItem = { ...record, parentId: record.parentId || '', id };
+  if (id && findMenu(id)) throw new RangeError('菜单 ID 已存在');
+  while (!id || findMenu(id)) id = `menu_${nextId++}`;
+  const menu: MenuItem = { ...record, parentId: record.parentId || '', id, children: undefined };
   getTargetList(menu.parentId).push(menu);
+  syncRoleMenus();
   return menu;
 }
 
@@ -231,6 +238,7 @@ export function updateMenu(record: MenuItem) {
     const target = getTargetList(parentId, current);
     removeMenuFromTree(menuList, record.id);
     target.push(current);
+    syncRoleMenus(current.parentId);
   }
   Object.assign(current, record, { parentId, children: current.children });
 }
@@ -238,25 +246,12 @@ export function updateMenu(record: MenuItem) {
 export function deleteMenu(id: string) {
   const menu = removeMenuFromTree(menuList, id);
   if (!menu) return false;
-  const deleted = new Set(getMenuIds([menu]));
-  roleList = roleList.map(role => {
-    const grants = new Set(role.menuIds.filter(key => !deleted.has(key)));
-    if (grants.size === role.menuIds.length) return role;
-    // 角色也保存半选目录。仅在最后一个已授权子项被移除时清理上级。
-    let parentId = menu.parentId;
-    while (parentId && grants.has(parentId)) {
-      const parent = findMenu(parentId);
-      if (!parent || parent.children?.some(child => grants.has(child.id))) break;
-      grants.delete(parentId);
-      parentId = parent.parentId;
-    }
-    return { ...role, menuIds: [...grants] };
-  });
+  syncRoleMenus(menu.parentId);
   return true;
 }
 
 export function getRoles() {
-  return roleList.map(item => (item.roleCode === 'admin' ? { ...item, menuIds: getMenuIds() } : item));
+  return roleList;
 }
 
 export function getAccounts() {
@@ -267,9 +262,12 @@ function roleFields(record: ReqCreateRole, id?: string) {
   const roleCode = record.roleCode.trim();
   if (!roleCode) throw new RangeError('角色标识不能为空');
   if (roleList.some(item => item.id !== id && item.roleCode === roleCode)) throw new RangeError('角色标识已存在');
-  const available = new Set(getMenuIds());
-  if (record.menuIds.some(key => !available.has(key))) throw new RangeError('所选菜单已不存在，请重新选择菜单权限');
-  return { ...record, roleCode };
+  const { menuIds } = resolveMenuGrants(menuList, roleCode === 'admin' ? 'all' : record.menuIds);
+  if (roleCode !== 'admin') {
+    if (record.menuIds.some(key => !findMenu(key))) throw new RangeError('所选菜单已不存在，请重新选择菜单权限');
+    if (!menuIds.length) throw new RangeError('请选择菜单权限');
+  }
+  return { ...record, roleCode, menuIds };
 }
 
 export function createRole(record: ReqCreateRole) {
