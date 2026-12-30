@@ -28,8 +28,7 @@ function isInternalPath(pathname: string) {
 }
 
 function findMenu(menus: RouteObjectType[], pathname: string) {
-  const exact = menus.find(item => item.path === pathname);
-  if (exact) return exact;
+  // 严格区分大小写的路由和可选参数都可能影响优先级，交给路由器选择。
   const routes = menus.map(menu => ({ path: menu.path, caseSensitive: menu.caseSensitive, menu }));
   const match = matchRoutes(routes, pathname)?.[0]?.route.menu;
   // 首页允许路由本身支持的大小写和尾斜杠变化，但不能被动态详情路由代替。
@@ -99,6 +98,16 @@ export function getNavigationMenus(menus: RouteObjectType[]) {
   return collect(visible);
 }
 
+function comparablePath(path: string) {
+  return path.replace(/\/+$/, '').toLowerCase();
+}
+
+/** 仅合并大小写和尾斜杠差异，且点击合并后的页签仍须命中同一页。 */
+export function getPagePath(menus: RouteObjectType[], menuPath: string | undefined, pathname: string) {
+  if (!menuPath || menuPath === pathname || comparablePath(menuPath) !== comparablePath(pathname)) return pathname;
+  return findMenu(menus, menuPath)?.path === menuPath ? menuPath : pathname;
+}
+
 /** 新开和恢复页签使用同一份权限与固定规则，只有菜单原路径可以固定。 */
 export function resolveTab(menus: RouteObjectType[], path: string) {
   const page = resolveMenuPage(menus, path);
@@ -106,7 +115,9 @@ export function resolveTab(menus: RouteObjectType[], path: string) {
   const { meta, path: menuPath } = page.menu;
   if (meta?.isFull) return;
   const title = meta?.title?.trim() || menuPath || path;
-  return { path, title, icon: meta?.icon ?? '', closable: !meta?.isAffix || path !== menuPath };
+  const { pathname, search } = parsePath(path);
+  const tabPath = getPagePath(menus, menuPath, pathname ?? path) + (search ?? '');
+  return { path: tabPath, title, icon: meta?.icon ?? '', closable: !meta?.isAffix || tabPath !== menuPath };
 }
 
 /** 登录和关闭所有页签只使用已解析的站内目标，不自动打开外链。 */

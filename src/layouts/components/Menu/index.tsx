@@ -1,13 +1,13 @@
 import './index.css';
 import { Menu, type MenuProps } from 'antd';
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { useLocation, useMatches } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 
 import { Icon } from '@/components/Icon';
 import { SidebarContext } from '@/layouts/Sidebar';
 import { useMenuNavigation } from '@/layouts/useMenuNavigation';
-import type { MetaProps, NavigationItem } from '@/routers/interface';
+import { useMenuRoute } from '@/routers/helper/useMenuRoute';
+import type { NavigationItem } from '@/routers/interface';
 import { useAuthStore, useGlobalStore } from '@/stores';
 import { findMenuBranch, getFlatMenuList } from '@/utils';
 
@@ -42,9 +42,8 @@ interface LayoutMenuProps {
 
 const LayoutMenu = (props: LayoutMenuProps) => {
   const { mode, menuList, menuSplit } = props;
-  const matches = useMatches();
+  const { activePath } = useMenuRoute();
   const openMenu = useMenuNavigation();
-  const { pathname } = useLocation();
 
   const { isCollapse } = useContext(SidebarContext);
   const { layout, isDark, accordion, siderInverted, headerInverted } = useGlobalStore(
@@ -69,8 +68,6 @@ const LayoutMenu = (props: LayoutMenuProps) => {
   // 稳定 antd Menu items 引用，避免展开/折叠子菜单时重建整棵菜单配置
   const antdMenuList = useMemo(() => handleMenuAsAntdFormat(items, menuSplit), [items, menuSplit]);
 
-  const meta = matches[matches.length - 1]?.data as MetaProps | undefined;
-  const activePath = meta?.activeMenu ?? pathname;
   const splitKey = findMenuBranch(authMenuList, activePath)[0]?.path ?? activePath;
   const selectedKeys = [menuSplit ? splitKey : activePath];
 

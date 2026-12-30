@@ -1,7 +1,6 @@
 import './index.css';
 import { Layout } from 'antd';
 import { useContext } from 'react';
-import { useLocation, useMatches } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 
 import logo from '@/assets/images/logo.png';
@@ -12,7 +11,7 @@ import LayoutMain from '@/layouts/components/Main';
 import LayoutMenu from '@/layouts/components/Menu';
 import { LAYOUT_SIDER_COLLAPSED_WIDTH, LAYOUT_SIDER_WIDTH } from '@/layouts/constants';
 import { SidebarContext } from '@/layouts/Sidebar';
-import type { MetaProps } from '@/routers/interface';
+import { useMenuRoute } from '@/routers/helper/useMenuRoute';
 import { useAuthStore, useGlobalStore } from '@/stores';
 import { findMenuBranch } from '@/utils';
 
@@ -21,8 +20,7 @@ const { Header, Sider } = Layout;
 const APP_TITLE = import.meta.env.VITE_GLOB_APP_TITLE;
 
 const LayoutClassic = () => {
-  const matches = useMatches();
-  const { pathname } = useLocation();
+  const { activePath } = useMenuRoute();
 
   const { isCollapse } = useContext(SidebarContext);
   const menuSplit = useGlobalStore(state => state.menuSplit);
@@ -32,8 +30,6 @@ const LayoutClassic = () => {
       showMenuList: state.showMenuList
     }))
   );
-  const meta = matches[matches.length - 1]?.data as MetaProps | undefined;
-  const activePath = meta?.activeMenu ?? pathname;
   const activeTopPath = menuSplit ? findMenuBranch(authMenuList, activePath)[0]?.path : undefined;
   const activeMenu = activeTopPath ? showMenuList.find(item => item.path === activeTopPath) : undefined;
   const subMenuList = activeMenu?.children ?? [];

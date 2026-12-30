@@ -2,22 +2,22 @@ import './index.css';
 import { Dropdown } from 'antd';
 import type { MouseEvent } from 'react';
 import { useContext, useEffect, useRef } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 
 import { Icon } from '@/components/Icon';
 import { RefreshContext } from '@/context/Refresh';
 import { getLandingPath, resolveTab } from '@/routers/helper/menuRoutes';
+import { useMenuRoute } from '@/routers/helper/useMenuRoute';
 import { useAuthStore, useGlobalStore, useTabsStore } from '@/stores';
 import { getFlatMenuList } from '@/utils';
 
 import { buildTabMenuItems } from './tabMenu';
 
 const LayoutTabs = () => {
-  const location = useLocation();
+  const { tabPath: path } = useMenuRoute();
   const navigate = useNavigate();
 
-  const path = location.pathname + location.search;
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const { tabs, tabsIcon } = useGlobalStore(
@@ -101,7 +101,7 @@ const LayoutTabs = () => {
     closeOther: (tabPath: string) => closeRelated(tabPath),
     closeAll: () => {
       const landing = getLandingPath(showMenuList);
-      closeMultipleTab(landing);
+      closeMultipleTab(resolveTab(flatMenuList, landing)?.path ?? landing);
       if (path !== landing) navigate(landing, { replace: true });
     }
   };

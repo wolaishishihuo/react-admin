@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
 import { HOME_URL } from '@/config';
-import { getLandingPath, getNavigationMenus, resolveMenuPage } from '@/routers/helper/menuRoutes';
+import { getLandingPath, getNavigationMenus, resolveMenuPage, resolveTab } from '@/routers/helper/menuRoutes';
 
 const home = { path: HOME_URL, element: '/home/index' };
 const roles = { path: '/roles', element: home.element };
 const detail = { path: '/roles/:id', element: roles.element, meta: { isHide: true } };
+
+it('uses the configured tab path only for matched static routes and preserves concrete parameters', () => {
+  const strict = { ...roles, caseSensitive: true };
+  expect(resolveTab([strict], '/ROLES')).toBeUndefined();
+  expect(resolveTab([strict], '/roles/')?.path).toBe('/roles');
+  expect(resolveTab([{ ...roles, path: 'roles' }], '/roles')?.path).toBe('/roles');
+  expect(resolveTab([{ ...roles, path: '/docs/100%' }], '/docs/100%25')?.path).toBe('/docs/100%25');
+  expect(resolveTab([detail], '/roles/Ab%2BC?x=1')?.path).toBe('/roles/Ab%2BC?x=1');
+  expect(resolveTab([{ ...roles, path: '/files/*' }], '/files/Ab/C')?.path).toBe('/files/Ab/C');
+});
 
 describe('visible navigation', () => {
   it('accepts a configured home alias and ignores a blank external link', () => {

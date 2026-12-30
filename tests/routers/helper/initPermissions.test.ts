@@ -59,7 +59,7 @@ describe('initPermissions', () => {
     ]);
     useUserStore.setState({ token: 'token' });
     useTabsStore.setState({
-      tabsList: ['/removed', '/full', '/dir', '/home/index', '/home/index?id=1'].map(path => ({
+      tabsList: ['/removed', '/full', '/dir', '/HOME/INDEX', '/home/index', '/home/index/?id=1'].map(path => ({
         path,
         title: '旧标题',
         icon: '',

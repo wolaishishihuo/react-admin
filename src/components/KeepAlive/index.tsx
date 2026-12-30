@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { Activity, useContext, useLayoutEffect, useRef } from 'react';
-import { useLocation, useMatches, useOutlet } from 'react-router-dom';
+import { useOutlet } from 'react-router-dom';
 
 import { RefreshContext } from '@/context/Refresh';
-import { MetaProps } from '@/routers/interface';
+import { useMenuRoute } from '@/routers/helper/useMenuRoute';
 import { useGlobalStore, useTabsStore } from '@/stores';
 
 type CachePage = {
@@ -51,20 +51,15 @@ const KeepAlivePage = (props: KeepAlivePageProps) => {
 
 const KeepAliveOutlet = () => {
   const outlet = useOutlet();
-  const matches = useMatches();
+  const { tabPath: cacheKey, isKeepAlive } = useMenuRoute();
   const liveRef = useRef<HTMLDivElement>(null);
   const cacheRef = useRef(new Map<string, CachePage>());
   const prevNonceRef = useRef(0);
 
-  const { pathname, search } = useLocation();
   const { outletShow, refreshNonce } = useContext(RefreshContext);
 
   const tabs = useGlobalStore(state => state.tabs);
   const tabsList = useTabsStore(state => state.tabsList);
-
-  const cacheKey = pathname + search;
-  const meta = matches[matches.length - 1]?.data as (MetaProps & { redirect?: boolean }) | undefined;
-  const isKeepAlive = !!meta?.isKeepAlive && !meta.redirect;
 
   if (refreshNonce !== prevNonceRef.current) {
     prevNonceRef.current = refreshNonce;

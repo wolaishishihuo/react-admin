@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import KeepAliveOutlet from '@/components/KeepAlive';
 import LayoutTabs from '@/layouts/components/Tabs';
+import { convertToDynamicRouterFormat } from '@/routers/helper/ConvertRouter';
 import type { RouteObjectType } from '@/routers/interface';
 import { useAuthStore, useGlobalStore, useTabsStore } from '@/stores';
 
@@ -20,6 +21,36 @@ const FLAT_MENU: RouteObjectType[] = [
   },
   { path: '/system/roleManage', element: '/home/index', meta: { title: '角色管理' } }
 ];
+
+function renderWorkspace(initialPath: string) {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  const menus = useAuthStore.getState().flatMenuList;
+  const [layout] = convertToDynamicRouterFormat(menus.map(menu => ({ ...menu, meta: { ...menu.meta, isKeepAlive: true } })));
+  const router = createMemoryRouter(
+    [
+      {
+        hydrateFallbackElement: <div />,
+        element: (
+          <>
+            <LayoutTabs />
+            <KeepAliveOutlet />
+          </>
+        ),
+        children: layout.children?.map(route => ({ ...route, element: <input aria-label={route.path} /> })) as RouteObject[]
+      }
+    ],
+    { initialEntries: [initialPath] }
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+}
 
 describe('LayoutTabs', () => {
   const originalScrollIntoView = Element.prototype.scrollIntoView;
@@ -53,47 +84,13 @@ describe('LayoutTabs', () => {
   });
 
   it('keeps the selected tab, location and cached form in sync when closing from another tab', async () => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      }
-    );
-    const router = createMemoryRouter(
-      [
-        {
-          hydrateFallbackElement: <div />,
-          element: (
-            <>
-              <LayoutTabs />
-              <KeepAliveOutlet />
-            </>
-          ),
-          children: [
-            {
-              path: '/system/accountManage',
-              loader: () => ({ title: '账号管理', isKeepAlive: true }),
-              element: <input aria-label='account' />
-            },
-            {
-              path: '/system/roleManage',
-              loader: () => ({ title: '角色管理', isKeepAlive: true }),
-              element: <input aria-label='role' />
-            }
-          ]
-        }
-      ],
-      { initialEntries: ['/system/accountManage?id=42'] }
-    );
-    render(<RouterProvider router={router} />);
-    fireEvent.change(await screen.findByLabelText('account'), { target: { value: 'draft' } });
+    const router = renderWorkspace('/system/accountManage?id=42');
+    fireEvent.change(await screen.findByLabelText('/system/accountManage'), { target: { value: 'draft' } });
     await act(() => router.navigate('/system/roleManage'));
-    expect(await screen.findByLabelText('role')).toBeVisible();
+    expect(await screen.findByLabelText('/system/roleManage')).toBeVisible();
     fireEvent.contextMenu(screen.getByText('账号管理'));
     fireEvent.click(await screen.findByText('关闭右侧'));
-    await waitFor(() => expect(screen.queryByLabelText('role')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText('/system/roleManage')).not.toBeInTheDocument());
     expect(screen.getByDisplayValue('draft')).toBeVisible();
     expect(router.state.location).toMatchObject({ pathname: '/system/accountManage', search: '?id=42' });
     expect(screen.getByText('账号管理').closest('li')).toHaveClass('is-active');
@@ -109,8 +106,55 @@ describe('LayoutTabs', () => {
       { path: '/home/index', closable: false },
       { path: '/home/index?from=report', closable: true }
     ]);
+    router.dispose();
+  });
+
+  it('shares the tab and cached draft across static path aliases but keeps query variants separate', async () => {
+    const router = renderWorkspace('/SYSTEM/ROLEMANAGE/?id=AbC#section');
+    fireEvent.change(await screen.findByLabelText('/system/roleManage'), { target: { value: 'unsaved' } });
+    expect(screen.getByText('角色管理').closest('li')).toHaveClass('is-active');
+    await act(() => router.navigate('/system/roleManage?id=AbC'));
+    expect(screen.getByDisplayValue('unsaved')).toBeVisible();
+    await act(() => router.navigate('/system/roleManage/?id=abc'));
+    expect(screen.getByDisplayValue('unsaved')).not.toBeVisible();
     await act(() => router.navigate('/HOME/INDEX/'));
-    await waitFor(() => expect(useTabsStore.getState().tabsList.at(-1)).toMatchObject({ path: '/HOME/INDEX/', closable: true }));
+    expect(screen.getByText('首页').closest('li')).toHaveClass('is-active');
+    expect(useTabsStore.getState().tabsList).toMatchObject([
+      { path: '/home/index', closable: false },
+      { path: '/system/roleManage?id=AbC', closable: true },
+      { path: '/system/roleManage?id=abc', closable: true }
+    ]);
+    router.dispose();
+  });
+
+  it('keeps distinct pages when the configured path would match a different case-sensitive route', async () => {
+    useAuthStore.getState().setAuthMenuList([
+      { path: '/docs/:id?', caseSensitive: true, element: '/home/index', meta: { title: '详情' } },
+      { path: '/docs', element: '/home/index', meta: { title: '列表' } }
+    ]);
+    const router = renderWorkspace('/DOCS');
+    fireEvent.change(await screen.findByLabelText('/docs'), { target: { value: 'draft' } });
+    await act(() => router.navigate('/docs'));
+    expect(screen.getByLabelText('/docs/:id?')).toBeVisible();
+    expect(screen.getByText('详情').closest('li')).toHaveClass('is-active');
+    fireEvent.click(screen.getByText('列表'));
+    await waitFor(() => expect(screen.getByDisplayValue('draft')).toBeVisible());
+    expect(router.state.location.pathname).toBe('/DOCS');
+    router.dispose();
+  });
+
+  it('keeps the landing tab when closing all from a redirect with a path alias and fragment', async () => {
+    useAuthStore
+      .getState()
+      .setAuthMenuList([{ path: '/group', redirect: '/SYSTEM/ROLEMANAGE/?id=AbC#detail' }, ...FLAT_MENU.slice(1)]);
+    const router = renderWorkspace('/system/accountManage');
+    await screen.findByLabelText('/system/accountManage');
+    await act(() => router.navigate('/system/roleManage?id=AbC'));
+    fireEvent.contextMenu(screen.getByText('角色管理'));
+    fireEvent.click(await screen.findByText('关闭所有'));
+    await waitFor(() => expect(router.state.location.hash).toBe('#detail'));
+    expect(useTabsStore.getState().tabsList.map(tab => tab.path)).toEqual(['/system/roleManage?id=AbC']);
+    expect(screen.getByText('角色管理').closest('li')).toHaveClass('is-active');
     router.dispose();
   });
 

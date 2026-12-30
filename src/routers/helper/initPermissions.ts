@@ -44,7 +44,8 @@ async function loadPermissions(token: string, signal: AbortSignal) {
     const { tabsList, setTabsList } = useTabsStore.getState();
     if (tabsList.length) {
       const { flatMenuList } = useAuthStore.getState();
-      setTabsList(tabsList.flatMap(({ path }) => resolveTab(flatMenuList, path) ?? []));
+      const restored = tabsList.flatMap(({ path }) => resolveTab(flatMenuList, path) ?? []);
+      setTabsList([...new Map(restored.map(tab => [tab.path, tab])).values()]);
     }
     return true;
   } catch (error) {

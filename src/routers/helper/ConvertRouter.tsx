@@ -35,7 +35,7 @@ export const convertToDynamicRouterFormat = (flatMenuList: RouteObjectType[]) =>
       }
     }
 
-    item.loader = () => ({ ...item.meta, redirect: !!item.redirect });
+    item.loader = () => ({ ...item.meta, menuPath: item.path, redirect: !!item.redirect });
     if (item.meta?.isFull) routes.push(item);
     else children.push(item);
   }

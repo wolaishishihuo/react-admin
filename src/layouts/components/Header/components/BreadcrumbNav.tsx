@@ -1,10 +1,11 @@
 import { Breadcrumb } from 'antd';
 import type { ItemType } from 'antd/es/breadcrumb/Breadcrumb';
-import { Link, matchPath, useLocation, useMatches } from 'react-router-dom';
+import { Link, matchPath } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 
 import { HOME_URL } from '@/config';
-import type { MetaProps, NavigationItem, RouteObjectType } from '@/routers/interface';
+import { useMenuRoute } from '@/routers/helper/useMenuRoute';
+import type { NavigationItem, RouteObjectType } from '@/routers/interface';
 import { useAuthStore, useGlobalStore } from '@/stores';
 import { findMenuBranch, getFlatMenuList } from '@/utils';
 
@@ -38,8 +39,7 @@ function buildBreadcrumbItems(branch: RouteObjectType[], menus: NavigationItem[]
 }
 
 const BreadcrumbNav = () => {
-  const matches = useMatches();
-  const { pathname } = useLocation();
+  const { breadcrumbPath } = useMenuRoute();
   const { authMenuList, showMenuList } = useAuthStore(
     useShallow(state => ({ authMenuList: state.authMenuList, showMenuList: state.showMenuList }))
   );
@@ -47,10 +47,7 @@ const BreadcrumbNav = () => {
 
   if (!breadcrumb) return null;
 
-  const meta = matches[matches.length - 1]?.data as MetaProps | undefined;
-  const pathBranch = findMenuBranch(authMenuList, pathname);
-  const isExactMatch = pathBranch.at(-1)?.path === pathname;
-  const branch = isExactMatch ? pathBranch : meta?.activeMenu ? findMenuBranch(authMenuList, meta.activeMenu) : pathBranch;
+  const branch = findMenuBranch(authMenuList, breadcrumbPath);
   const items = branch.length ? buildBreadcrumbItems(branch, showMenuList) : [];
 
   return <Breadcrumb items={items} />;
