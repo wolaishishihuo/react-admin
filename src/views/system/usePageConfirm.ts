@@ -14,7 +14,11 @@ export function usePageConfirm() {
     };
   }, []);
 
-  return function confirm<T>(content: string, submit: () => Promise<T>, onSuccess: (result: T) => void | Promise<void>) {
+  return function confirm<T>(
+    content: string,
+    submit: () => Promise<T>,
+    onResult: (result: T, isCurrent: boolean) => void | Promise<void>
+  ) {
     if (dialogRef.current) return;
     const dialog = modal.confirm({
       title: '温馨提示',
@@ -26,7 +30,8 @@ export function usePageConfirm() {
         dialog.update({ keyboard: false, cancelButtonProps: { disabled: true } });
         try {
           const result = await submit();
-          if (dialogRef.current === dialog) await onSuccess(result);
+          // 切回页面后才完成的写入仍要刷新列表，提示和勾选只归原确认框。
+          await onResult(result, dialogRef.current === dialog);
         } catch (error) {
           if (dialogRef.current !== dialog) return;
           if (error instanceof RangeError) message.warning(error.message);

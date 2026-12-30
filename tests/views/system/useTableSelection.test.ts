@@ -2,7 +2,10 @@ import type { ActionType } from '@ant-design/pro-components';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { message } from '@/hooks/useMessage';
 import { useTableSelection } from '@/views/system/useTableSelection';
+
+vi.mock('@/hooks/useMessage', () => ({ message: { success: vi.fn(), warning: vi.fn() } }));
 
 describe('system table selection', () => {
   afterEach(cleanup);
@@ -36,6 +39,22 @@ describe('system table selection', () => {
     expect(result.current.selectedRows).toEqual([{ id: '1', name: 'after' }]);
     act(() => result.current.tableProps.onLoad([]));
     expect(result.current.selectedRows).toEqual([]);
+  });
+
+  it('refreshes only successful late deletions without reporting them or clearing a new selection', async () => {
+    const { result } = renderHook(() => useTableSelection());
+    const { onDeleteResult, tableProps } = result.current;
+    const action: Partial<ActionType> = { reload: vi.fn() };
+    tableProps.actionRef.current = action as ActionType;
+    const failed = { status: 'rejected', reason: new RangeError('删除失败') } as const;
+    act(() => tableProps.rowSelection.onChange(['2'], [{ id: '2' }]));
+    await onDeleteResult([failed], false);
+    expect(action.reload).not.toHaveBeenCalled();
+    await onDeleteResult([failed, { status: 'fulfilled', value: undefined }], false);
+    expect(action.reload).toHaveBeenCalledOnce();
+    expect(result.current.selectedRows).toEqual([{ id: '2' }]);
+    expect(message.success).not.toHaveBeenCalled();
+    expect(message.warning).not.toHaveBeenCalled();
   });
 
   it('steps back only when a later page becomes empty', () => {

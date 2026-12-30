@@ -12,7 +12,6 @@ import { message } from '@/hooks/useMessage';
 import { formatDataForProTable } from '@/utils';
 
 import { ROLE_PERMS, BUILTIN_ROLE_CODES } from '../constants';
-import { reportDeleteResult } from '../deleteResult';
 import { usePageConfirm } from '../usePageConfirm';
 import { useTableSelection } from '../useTableSelection';
 import { useTableStatus } from '../useTableStatus';
@@ -22,7 +21,7 @@ import { getRoleColumns } from './config/columns';
 const RoleManage = () => {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<RoleItem | null>(null);
-  const { selectedRows, reload, tableProps } = useTableSelection<RoleItem>();
+  const { selectedRows, reload, onDeleteResult, tableProps } = useTableSelection<RoleItem>();
   const { hasPerm } = useAuthButton();
   const confirm = usePageConfirm();
   const { mutateAsync: saveRole } = useSaveRoleMutation();
@@ -56,9 +55,7 @@ const RoleManage = () => {
     confirm(
       `确认删除角色 ${rows.map(row => `「${row.roleName}」`).join('、')} ？`,
       () => deleteRoles(rows.map(row => row.id)),
-      async results => {
-        if (reportDeleteResult(results)) await reload();
-      }
+      onDeleteResult
     );
   }
 

@@ -82,8 +82,8 @@ const MenuManage = () => {
     confirm(
       `确认删除「${record.title}」？如有子菜单，将一并删除。`,
       () => deleteMenu(record.id),
-      async () => {
-        message.success('删除成功');
+      async (_, isCurrent) => {
+        if (isCurrent) message.success('删除成功');
         await actionRef.current?.reload();
       }
     );

@@ -1,6 +1,8 @@
 import type { ActionType } from '@ant-design/pro-components';
 import { type Key, useRef, useState } from 'react';
 
+import { reportDeleteResult } from './deleteResult';
+
 /** 账号和角色的批量操作只作用于当前页。 */
 export function useTableSelection<T extends { id: string }>() {
   const actionRef = useRef<ActionType>(undefined);
@@ -13,6 +15,14 @@ export function useTableSelection<T extends { id: string }>() {
   function reload() {
     clearSelection();
     return actionRef.current?.reload();
+  }
+
+  async function onDeleteResult(results: PromiseSettledResult<void>[], isCurrent: boolean) {
+    if (isCurrent) {
+      if (reportDeleteResult(results)) await reload();
+    } else if (results.some(result => result.status === 'fulfilled')) {
+      await actionRef.current?.reload();
+    }
   }
 
   function onLoad(rows: T[]) {
@@ -32,6 +42,7 @@ export function useTableSelection<T extends { id: string }>() {
   return {
     selectedRows,
     reload,
+    onDeleteResult,
     tableProps: {
       actionRef,
       onLoad,

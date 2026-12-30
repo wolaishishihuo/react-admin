@@ -19,7 +19,6 @@ import { message } from '@/hooks/useMessage';
 import { formatDataForProTable } from '@/utils';
 
 import { ACCOUNT_PERMS, BUILTIN_USERNAMES } from '../constants';
-import { reportDeleteResult } from '../deleteResult';
 import { usePageConfirm } from '../usePageConfirm';
 import { useTableSelection } from '../useTableSelection';
 import { useTableStatus } from '../useTableStatus';
@@ -29,7 +28,7 @@ import { getAccountColumns } from './config/columns';
 const AccountManage = () => {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<AccountItem | null>(null);
-  const { selectedRows, reload, tableProps } = useTableSelection<AccountItem>();
+  const { selectedRows, reload, onDeleteResult, tableProps } = useTableSelection<AccountItem>();
   const { hasPerm } = useAuthButton();
   const confirm = usePageConfirm();
   const { data: roles = [] } = useRoleOptionsQuery();
@@ -66,9 +65,7 @@ const AccountManage = () => {
     confirm(
       `确认删除账号 ${rows.map(row => `「${row.username}」`).join('、')} ？`,
       () => Promise.allSettled(rows.map(row => fetchDeleteAccount(row.id))),
-      async results => {
-        if (reportDeleteResult(results)) await reload();
-      }
+      onDeleteResult
     );
   }
 
@@ -77,7 +74,8 @@ const AccountManage = () => {
     confirm(
       `确认将「${record.username}」的密码重置为 123456 ？`,
       () => fetchResetAccountPassword(record.id),
-      exists => {
+      (exists, isCurrent) => {
+        if (!isCurrent) return;
         if (!exists) {
           message.warning('账号已不存在，请刷新后重试');
           return;
