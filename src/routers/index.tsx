@@ -48,8 +48,8 @@ const RouterProvider = () => {
   const token = useUserStore(state => state.token);
   const session = useUserStore(getSessionKey);
   const flatMenuList = useAuthStore(state => state.flatMenuList);
-  const prevSession = useRef(session);
   const menus = token && flatMenuList.length ? flatMenuList : null;
+  const hadWorkspace = useRef(!!menus);
   const [active, setActive] = useState<{ menus: typeof menus; router: ReturnType<typeof createRouter> }>();
 
   // 创建路由会监听浏览器历史。菜单更换和卸载时同步释放旧实例，包括 StrictMode 的试挂载。
@@ -77,9 +77,9 @@ const RouterProvider = () => {
 
   // 受保护页面卸载后再清理 Query 缓存，避免触发活跃查询重发。
   useEffect(() => {
-    if (prevSession.current !== null && prevSession.current !== session) client.clear();
-    prevSession.current = session;
-  }, [client, session]);
+    if (hadWorkspace.current && !menus) client.clear();
+    hadWorkspace.current = !!menus;
+  }, [client, menus]);
 
   useEffect(() => {
     if (token && !flatMenuList.length) {

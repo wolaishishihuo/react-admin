@@ -96,16 +96,24 @@ describe('RouterProvider router lifecycle', () => {
     expect(window.history.state?.usr?.from).toBe(reason === 'expired' ? from : undefined);
   });
 
-  it('keeps the current workspace when another page renews and ignores delayed storage events', async () => {
+  it.each(['legacy', 'current'])('keeps a %s workspace on remote renewal and ignores delayed storage events', async version => {
+    const key = getStorageKey('user');
+    if (version === 'legacy') {
+      localStorage.setItem(key, JSON.stringify({ version: 1, state: { token: 'first', refreshToken: 'refresh' } }));
+      await useUserStore.persist.rehydrate();
+    } else {
+      useUserStore.getState().setTokens('first', 'refresh');
+    }
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    expect(saved.state.sessionId).toBeTruthy();
+    await useUserStore.persist.rehydrate();
+    expect(useUserStore.getState().sessionId).toBe(saved.state.sessionId);
     const client = createQueryClient();
     client.setQueryData(['private'], 'current');
-    useUserStore.getState().setTokens('first', 'refresh');
     useAuthStore.getState().setAuthMenuList([{ path: '/home/index', element: '/home/index' }]);
     renderRouter(client);
     const page = await screen.findByText('home-page');
     const signal = http.sessionSignal;
-    const key = getStorageKey('user');
-    const saved = JSON.parse(localStorage.getItem(key)!);
     saved.state.token = 'renewed';
     saved.state.refreshToken = 'renewed-refresh';
     localStorage.setItem(key, JSON.stringify(saved));

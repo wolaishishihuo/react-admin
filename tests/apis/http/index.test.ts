@@ -397,6 +397,20 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
     expect(navigateSpy).toHaveBeenCalledOnce();
   });
 
+  it('does not repeatedly switch sessions when an old login cannot be upgraded', async () => {
+    const key = getStorageKey('user');
+    const saved = JSON.stringify({ version: 1, state: { token: 'legacy', refreshToken: 'refresh' } });
+    localStorage.setItem(key, saved);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    });
+    await useUserStore.persist.rehydrate();
+    expect(http.syncSession()).toBe(true);
+    expect(useUserStore.getState().token).toBe('legacy');
+    expect(localStorage.getItem(key)).toBe(saved);
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+
   it('does not send an old action or clear another login before the storage event arrives', async () => {
     const key = getStorageKey('user');
     const next = JSON.stringify({ version: 1, state: { token: 'new', refreshToken: 'new-refresh', sessionId: 'new' } });
