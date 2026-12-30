@@ -113,15 +113,17 @@ it('does not turn a half-checked parent into a grant when its children move duri
   const { client, save } = await renderRole('user');
   expect(checkbox('系统管理')).toHaveClass('ant-tree-checkbox-indeterminate');
   const menus = await fetchGetMenuOptions();
-  const [, system, template] = menus;
-  template.children!.push(...system.children!.map(item => ({ ...item, parentId: template.id })));
+  const system = menus.find(menu => menu.id === 'system')!;
+  const target = { ...system, id: 'other', title: '其他目录', path: '/other', redirect: undefined };
+  target.children = system.children!.map(item => ({ ...item, parentId: target.id }));
   system.children = [];
+  menus.push(target);
   act(() => client.setQueryData(SYSTEM_QUERY_KEYS.MENU_OPTIONS, menus));
-  await waitFor(() => expect(checkbox('组件示例')).toHaveClass('ant-tree-checkbox-indeterminate'));
+  await waitFor(() => expect(checkbox(target.title)).toHaveClass('ant-tree-checkbox-indeterminate'));
   expect(checkbox('系统管理')).not.toHaveClass('ant-tree-checkbox-checked');
   fireEvent.click(screen.getByRole('button', { name: 'OK' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
-  expect(save.mock.calls[0][0].menuIds).toEqual(['home', 'template', 'accountManage', 'roleManage']);
+  expect(save.mock.calls[0][0].menuIds).toEqual(['home', target.id, 'accountManage', 'roleManage']);
 });
 
 it('keeps all administrator grants read-only while allowing remark changes', async () => {
@@ -135,7 +137,8 @@ it('keeps all administrator grants read-only while allowing remark changes', asy
 });
 
 it('protects a directory even if a list filter has hidden every child', async () => {
-  const [, system] = await fetchGetMenuOptions();
+  const menus = await fetchGetMenuOptions();
+  const system = menus.find(menu => menu.id === 'system')!;
   const client = createQueryClient();
   render(
     <QueryClientProvider client={client}>
@@ -145,7 +148,7 @@ it('protects a directory even if a list filter has hidden every child', async ()
   await waitFor(() => expect(screen.getByRole('button', { name: 'OK' })).toBeEnabled());
   expect(screen.getByRole('radio', { name: '菜单' })).toBeDisabled();
   fireEvent.mouseDown(screen.getByRole('combobox'));
-  await screen.findByText('组件示例');
+  await screen.findByText('首页');
   expect(screen.queryByText('系统管理')).not.toBeInTheDocument();
   expect(screen.queryByText('账号管理')).not.toBeInTheDocument();
   expect(client.getQueryData(SYSTEM_QUERY_KEYS.MENU_OPTIONS)).toContainEqual(system);

@@ -78,11 +78,14 @@ describe('system mock store', () => {
       const grants = () => mock.getRoles().find(role => role.roleCode === 'user')!.menuIds;
       const system = mock.getMenuTree().find(menu => menu.id === 'system')!;
       const [account, role] = system.children!;
-      mock.updateMenu({ ...account, parentId: 'template' });
-      expect(grants()).toEqual(['home', 'system', 'roleManage', 'template', 'accountManage']);
-      mock.updateMenu({ ...role, parentId: 'template' });
-      expect(grants()).toEqual(['home', 'template', 'accountManage', 'roleManage']);
-      mock.deleteMenu('template');
+      const target = mock.createMenu({ ...system, id: undefined, title: '其他目录', path: '/other', redirect: undefined });
+      mock.createMenu({ ...account, id: undefined, parentId: target.id, title: '未授权菜单', path: '/other/page' });
+
+      mock.updateMenu({ ...account, parentId: target.id });
+      expect(grants()).toEqual(['home', 'system', 'roleManage', target.id, 'accountManage']);
+      mock.updateMenu({ ...role, parentId: target.id });
+      expect(grants()).toEqual(['home', target.id, 'accountManage', 'roleManage']);
+      mock.deleteMenu(target.id);
       expect(grants()).toEqual(['home']);
     });
 
