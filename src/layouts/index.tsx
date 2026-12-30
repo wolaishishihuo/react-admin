@@ -6,6 +6,7 @@ import LayoutClassic from './LayoutClassic';
 import LayoutColumns from './LayoutColumns';
 import LayoutTransverse from './LayoutTransverse';
 import LayoutVertical from './LayoutVertical';
+import { SidebarProvider } from './Sidebar';
 
 const LAYOUT_COMPONENTS = {
   vertical: LayoutVertical,
@@ -20,8 +21,10 @@ const LayoutIndex = () => {
 
   return (
     <LayoutWatermark>
-      <ActiveLayout />
-      <ThemeDrawer />
+      <SidebarProvider>
+        <ActiveLayout />
+        <ThemeDrawer />
+      </SidebarProvider>
     </LayoutWatermark>
   );
 };

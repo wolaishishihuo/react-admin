@@ -1,8 +1,6 @@
 import './index.css';
-import { useDebounceFn } from 'ahooks';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 
 import KeepAliveOutlet from '@/components/KeepAlive';
 import LayoutFooter from '@/layouts/components/Footer';
@@ -18,26 +16,7 @@ interface LayoutMainProps {
 
 const LayoutMain = (props: LayoutMainProps) => {
   const { header } = props;
-  const { maximize, isCollapse, setGlobalState } = useGlobalStore(
-    useShallow(state => ({
-      maximize: state.maximize,
-      isCollapse: state.isCollapse,
-      setGlobalState: state.setGlobalState
-    }))
-  );
-
-  const { run } = useDebounceFn(
-    () => {
-      const screenWidth = document.body.clientWidth;
-      const shouldCollapse = screenWidth < 1200;
-      if (isCollapse !== shouldCollapse) setGlobalState('isCollapse', shouldCollapse);
-    },
-    { wait: 100 }
-  );
-  useEffect(() => {
-    window.addEventListener('resize', run, false);
-    return () => window.removeEventListener('resize', run);
-  }, [run]);
+  const maximize = useGlobalStore(state => state.maximize);
 
   useEffect(() => {
     const root = document.getElementById('root') as HTMLElement;

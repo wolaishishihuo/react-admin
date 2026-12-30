@@ -1,10 +1,11 @@
 import './index.css';
 import { Menu, type MenuProps } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { useLocation, useMatches } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 
 import { Icon } from '@/components/Icon';
+import { SidebarContext } from '@/layouts/Sidebar';
 import { useMenuNavigation } from '@/layouts/useMenuNavigation';
 import type { MetaProps, NavigationItem } from '@/routers/interface';
 import { useAuthStore, useGlobalStore } from '@/stores';
@@ -45,12 +46,12 @@ const LayoutMenu = (props: LayoutMenuProps) => {
   const openMenu = useMenuNavigation();
   const { pathname } = useLocation();
 
-  const { layout, isDark, accordion, isCollapse, siderInverted, headerInverted } = useGlobalStore(
+  const { isCollapse } = useContext(SidebarContext);
+  const { layout, isDark, accordion, siderInverted, headerInverted } = useGlobalStore(
     useShallow(state => ({
       layout: state.layout,
       isDark: state.isDark,
       accordion: state.accordion,
-      isCollapse: state.isCollapse,
       siderInverted: state.siderInverted,
       headerInverted: state.headerInverted
     }))

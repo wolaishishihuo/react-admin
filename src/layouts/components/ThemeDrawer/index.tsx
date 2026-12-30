@@ -1,13 +1,16 @@
 import './index.css';
 import { Divider, Drawer, InputNumber, Popover, Switch, Tooltip } from 'antd';
+import { useContext } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { Icon } from '@/components/Icon';
+import { SidebarContext } from '@/layouts/Sidebar';
 import { useGlobalStore } from '@/stores';
 
 import ColorPicker from './components/ColorPicker';
 
 const ThemeDrawer = () => {
+  const { isCollapse, setCollapse } = useContext(SidebarContext);
   const {
     layout,
     compactAlgorithm,
@@ -19,7 +22,6 @@ const ThemeDrawer = () => {
     menuSplit,
     siderInverted,
     headerInverted,
-    isCollapse,
     accordion,
     watermark,
     breadcrumb,
@@ -40,7 +42,6 @@ const ThemeDrawer = () => {
       menuSplit: state.menuSplit,
       siderInverted: state.siderInverted,
       headerInverted: state.headerInverted,
-      isCollapse: state.isCollapse,
       accordion: state.accordion,
       watermark: state.watermark,
       breadcrumb: state.breadcrumb,
@@ -216,7 +217,7 @@ const ThemeDrawer = () => {
       </Divider>
       <div className='theme-item'>
         <span>菜单折叠</span>
-        <Switch checked={isCollapse} onChange={value => setGlobalState('isCollapse', value)} />
+        <Switch checked={isCollapse} onChange={setCollapse} />
       </div>
       <div className='theme-item'>
         <span>菜单手风琴</span>

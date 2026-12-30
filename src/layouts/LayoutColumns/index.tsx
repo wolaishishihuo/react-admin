@@ -1,5 +1,6 @@
 import './index.css';
 import { Layout } from 'antd';
+import { useContext } from 'react';
 import { useLocation, useMatches } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -10,9 +11,10 @@ import ToolBarRight from '@/layouts/components/Header/ToolBarRight';
 import LayoutMain from '@/layouts/components/Main';
 import LayoutMenu from '@/layouts/components/Menu';
 import { LAYOUT_SIDER_COLLAPSED_WIDTH, LAYOUT_SIDER_WIDTH } from '@/layouts/constants';
+import { SidebarContext } from '@/layouts/Sidebar';
 import { useMenuNavigation } from '@/layouts/useMenuNavigation';
 import type { MetaProps } from '@/routers/interface';
-import { useAuthStore, useGlobalStore } from '@/stores';
+import { useAuthStore } from '@/stores';
 import { findMenuBranch } from '@/utils';
 
 const { Sider } = Layout;
@@ -24,7 +26,7 @@ const LayoutColumns = () => {
   const openMenu = useMenuNavigation();
   const { pathname } = useLocation();
 
-  const isCollapse = useGlobalStore(state => state.isCollapse);
+  const { isCollapse } = useContext(SidebarContext);
   const { authMenuList, showMenuList } = useAuthStore(
     useShallow(state => ({
       authMenuList: state.authMenuList,
