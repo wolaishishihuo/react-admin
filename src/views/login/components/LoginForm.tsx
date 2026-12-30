@@ -32,8 +32,8 @@ const LoginForm = () => {
         return;
       }
       cancelActiveRequests();
-      setTokens(accessToken, refreshToken);
       setTabsList([]);
+      setTokens(accessToken, refreshToken);
 
       if (!(await initPermissions(accessToken))) return;
 

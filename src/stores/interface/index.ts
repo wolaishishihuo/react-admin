@@ -58,13 +58,15 @@ export interface TabsAction {
 
 /* UserState */
 export interface UserState {
+  /** 同一次登录在多个页面间共享，续签时保持不变。 */
+  sessionId: string;
   token: string;
   refreshToken: string;
   userInfo: { name: string };
 }
 
 export interface UserAction {
-  setTokens: (token: string, refreshToken: string) => void;
+  setTokens: (token: string, refreshToken: string, sessionId?: string) => void;
   setUserInfo: (userInfo: UserState['userInfo']) => void;
 }
 

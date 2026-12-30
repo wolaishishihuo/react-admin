@@ -4,15 +4,42 @@ import { persist } from 'zustand/middleware';
 import { getStorageKey } from '@/config/storage';
 import type { UserAction, UserState } from '@/stores/interface';
 
+const userKey = getStorageKey('user');
+const emptyUser: UserState = { sessionId: '', token: '', refreshToken: '', userInfo: { name: '' } };
+
+/** 旧版存储没有登录标识，凭证变化时保守地隔离工作区。 */
+export function getSessionKey(user: UserState) {
+  return user.token ? user.sessionId || user.token : null;
+}
+
+/** storage 事件可能晚于异步请求完成，写回凭证前以当前存储为准。 */
+export function readStoredUser() {
+  try {
+    const raw = localStorage.getItem(userKey);
+    if (!raw) return emptyUser;
+    const saved = JSON.parse(raw) as { state?: UserState; version?: number };
+    if (saved.version === 1 && typeof saved.state?.token === 'string') return saved.state;
+  } catch {
+    // 浏览器禁用存储时仍允许在当前页面内登录。
+  }
+}
+
 export const useUserStore = create<UserState & UserAction>()(
   persist(
     set => ({
-      token: '',
-      refreshToken: '',
-      userInfo: { name: '' },
-      setTokens: (token, refreshToken) => set({ token, refreshToken }),
+      ...emptyUser,
+      setTokens: (token, refreshToken, sessionId) => {
+        if (!token) return set(emptyUser);
+        // 每次登录分配新标识，即使演示服务返回相同凭证也能识别换号。
+        set({ token, refreshToken, sessionId: sessionId ?? crypto.getRandomValues(new Uint32Array(4)).join('-') });
+      },
       setUserInfo: userInfo => set({ userInfo })
     }),
-    { name: getStorageKey('user'), version: 1 }
+    {
+      name: userKey,
+      version: 1,
+      // 另一页删除存储时，rehydrate 也要清空本页内存，且不回写。
+      merge: (saved, current) => ({ ...current, ...emptyUser, ...(saved as Partial<UserState>) })
+    }
   )
 );

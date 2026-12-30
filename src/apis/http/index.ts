@@ -6,10 +6,11 @@ import { LOGIN_URLS } from '@/apis/modules/login/urls';
 import { queryClient } from '@/apis/query';
 import { showFullScreenLoading, tryHideFullScreenLoading } from '@/components/Loading/fullScreen';
 import { enableRefreshToken, LOGIN_URL } from '@/config';
+import { getStorageKey } from '@/config/storage';
 import { ResultEnum } from '@/constants';
 import { message } from '@/hooks/useMessage';
 import { getCurrentRoute } from '@/routers/helper/location';
-import { useAuthStore, useGlobalStore, useTabsStore, useUserStore } from '@/stores';
+import { getSessionKey, readStoredUser, useAuthStore, useGlobalStore, useTabsStore, useUserStore } from '@/stores';
 
 import { checkStatus } from './helper/checkStatus';
 
@@ -121,6 +122,7 @@ class RequestHttp {
 
     this.service.interceptors.request.use(
       (requestConfig: InternalAxiosRequestConfig) => {
+        if (!this.syncSession('request')) throw new axios.CanceledError('Session changed');
         if (requestConfig.loading) showFullScreenLoading();
         requestConfig.signal = mergeAbortSignals(this.sessionSignal, requestConfig.signal);
         requestConfig.headers.set('Authorization', formatToken(useUserStore.getState().token));
@@ -136,6 +138,7 @@ class RequestHttp {
         const { config: reqConfig, data } = response;
         if (reqConfig.loading) tryHideFullScreenLoading();
         const payload = data instanceof Blob ? await readJsonBlob(data, reqConfig.signal) : data;
+        this.assertCurrentSession(reqConfig.signal);
         if (hasBusinessError(payload?.code)) {
           const msg = getResponseMessage(payload) || '请求失败';
           if (!reqConfig.silent) message.error(msg);
@@ -150,6 +153,7 @@ class RequestHttp {
         if (axios.isCancel(error)) {
           return Promise.reject(error);
         }
+        this.assertCurrentSession(reqConfig?.signal);
 
         if (response?.status === 401 && !reqConfig?.skipAuthRefresh) {
           return this.handleHttpUnauthorized(error, reqConfig);
@@ -160,6 +164,7 @@ class RequestHttp {
           else if (error.message.includes('Network Error')) message.error('网络错误！请您稍后重试');
           else if (response) {
             const clientMsg = await extractClientErrorMessage(response);
+            this.assertCurrentSession(reqConfig?.signal);
             if (clientMsg) message.error(clientMsg);
             else checkStatus(response.status);
           }
@@ -177,21 +182,65 @@ class RequestHttp {
     this.lastRefreshedToken = undefined;
   }
 
+  private assertCurrentSession(signal?: AxiosRequestConfig['signal']) {
+    if (signal?.aborted || !this.syncSession()) throw new axios.CanceledError('Session changed');
+  }
+
+  /** 返回当前操作能否继续。换号时只读取另一页的凭证和标签，不把旧页面的清理结果写回。 */
+  syncSession(source?: 'request') {
+    const stored = readStoredUser();
+    if (!stored) return true;
+    const current = useUserStore.getState();
+    if (getSessionKey(current) === getSessionKey(stored)) {
+      if (current.token !== stored.token || current.refreshToken !== (stored.refreshToken ?? '')) {
+        this.lastRefreshedToken = stored.token;
+        void useUserStore.persist.rehydrate();
+      }
+      return true;
+    }
+
+    // 同一批操作可能连续发起多条请求，不能在其中一条请求里同步换成新账号。
+    if (source === 'request') {
+      queueMicrotask(() => this.syncSession());
+      return false;
+    }
+    resetWorkspace();
+    void useUserStore.persist.rehydrate();
+    if (stored.token) void useTabsStore.persist.rehydrate();
+    else useTabsStore.getState().setTabsList([]);
+    window.$navigate?.(stored.token ? '/' : LOGIN_URL, { replace: true });
+    return false;
+  }
+
   private async refreshAccessToken() {
-    const { token, refreshToken } = useUserStore.getState();
+    const { token, refreshToken, sessionId } = useUserStore.getState();
     const signal = this.sessionSignal;
-    try {
+    const renewedElsewhere = () => {
+      this.assertCurrentSession(signal);
+      const current = useUserStore.getState();
+      return current.token !== token || current.refreshToken !== refreshToken;
+    };
+
+    const renew = async () => {
+      if (renewedElsewhere()) return;
       const { data } = await this.refreshService.post<ResultData<ResLogin>>(LOGIN_URLS.REFRESH, { refreshToken }, { signal });
-      if (signal.aborted || useUserStore.getState().token !== token) throw new axios.CanceledError('Session changed');
+      if (renewedElsewhere()) return;
 
       const next = readTokens(data?.data);
       if (!next.accessToken || hasBusinessError(data?.code)) {
         throw new Error('Refresh token failed');
       }
       this.lastRefreshedToken = next.accessToken;
-      useUserStore.getState().setTokens(next.accessToken, next.refreshToken || refreshToken);
+      useUserStore.getState().setTokens(next.accessToken, next.refreshToken || refreshToken, sessionId);
+    };
+
+    try {
+      // 多页同时收到 401 时，等前一页完成后再核对凭证，避免重复使用一次性的 refreshToken。
+      if (navigator.locks) await navigator.locks.request(getStorageKey(`refresh:${sessionId}`), { signal }, renew);
+      else await renew();
     } catch (error) {
-      if (!signal.aborted && !axios.isCancel(error) && useUserStore.getState().token === token && clearAuthSession('expired')) {
+      if (renewedElsewhere()) return;
+      if (!axios.isCancel(error) && clearAuthSession('expired')) {
         message.error('登录失效！请您重新登录');
       }
       throw error;
@@ -249,12 +298,24 @@ export function cancelActiveRequests() {
   void queryClient.cancelQueries();
 }
 
+function resetWorkspace() {
+  cancelActiveRequests();
+  const auth = useAuthStore.getState();
+  auth.setAuthMenuList([]);
+  auth.setAuthButtons([]);
+  if (useGlobalStore.getState().maximize) {
+    void useGlobalStore.persist?.rehydrate();
+    useGlobalStore.getState().setGlobalState('maximize', false);
+  }
+}
+
 /**
  * 清理本地会话状态并跳转登录页（主动登出与 401 强制登出共用）。
  * Query 缓存在受保护路由随 token 清空完成卸载后，由 RouterProvider 统一 clear，
  * 避免在页面卸载前清空缓存触发活跃 useQuery 立即重发导致 401。
  */
 export function clearAuthSession(reason: 'logout' | 'expired' = 'logout'): boolean {
+  if (!http.syncSession()) return false;
   const userState = useUserStore.getState();
   const authState = useAuthStore.getState();
   const hasSession = Boolean(
@@ -263,15 +324,9 @@ export function clearAuthSession(reason: 'logout' | 'expired' = 'logout'): boole
 
   if (!hasSession) return false;
 
-  cancelActiveRequests();
-
-  userState.setTokens('', '');
-  userState.setUserInfo({ name: '' });
-  authState.setAuthMenuList([]);
-  authState.setAuthButtons([]);
+  resetWorkspace();
   useTabsStore.getState().setTabsList([]);
-
-  useGlobalStore.getState().setGlobalState('maximize', false);
+  userState.setTokens('', '');
   const from = reason === 'expired' ? getCurrentRoute() : undefined;
   window.$navigate?.(LOGIN_URL, { replace: true, state: from && from !== '/' ? { from } : undefined });
   return true;

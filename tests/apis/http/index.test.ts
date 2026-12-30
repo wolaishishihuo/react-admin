@@ -15,6 +15,7 @@ vi.mock('@/hooks/useMessage', () => ({
 
 import http, { clearAuthSession } from '@/apis/http';
 import { LOGIN_URL } from '@/config';
+import { getStorageKey } from '@/config/storage';
 import { ResultEnum } from '@/constants';
 import { useAuthStore, useGlobalStore, useTabsStore, useUserStore } from '@/stores';
 
@@ -58,7 +59,7 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
     window.$navigate = navigateSpy as unknown as typeof window.$navigate;
     mockMessageError.mockReset();
 
-    useUserStore.setState({ token: 'old-token', refreshToken: 'valid-refresh' });
+    useUserStore.setState({ token: 'old-token', refreshToken: 'valid-refresh', sessionId: 'previous' });
     useAuthStore.getState().setAuthMenuList([{ path: '/home/index', element: '/home/index', meta: { title: '首页' } }]);
     useAuthStore.getState().setAuthButtons(['sys:user:create']);
     useTabsStore.setState({
@@ -379,6 +380,102 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
 
     expect(navigateSpy).toHaveBeenCalledTimes(1);
     expect(mockMessageError).not.toHaveBeenCalled();
+  });
+
+  it('does not send an old action or clear another login before the storage event arrives', async () => {
+    const key = getStorageKey('user');
+    const next = JSON.stringify({ version: 1, state: { token: 'new', refreshToken: 'new-refresh', sessionId: 'new' } });
+    localStorage.setItem(key, next);
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => makeOk(config, 'unexpected'));
+    http.service.defaults.adapter = adapter;
+    const results = await Promise.allSettled([1, 2, 3].map(id => http.post('/previous/write', { id })));
+    expect(results.every(result => result.status === 'rejected' && axios.isCancel(result.reason))).toBe(true);
+    expect(adapter).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe(next);
+  });
+
+  it('does not carry over old tabs or overwrite shared theme settings on remote login', () => {
+    const key = getStorageKey('tabs');
+    const globalKey = getStorageKey('global');
+    const preferences = JSON.stringify({ version: 1, state: { layout: 'classic', isDark: true } });
+    const newTabs = JSON.stringify({ version: 3, state: { tabsList: [] } });
+    localStorage.setItem(globalKey, preferences);
+    localStorage.setItem(key, newTabs);
+    localStorage.setItem(getStorageKey('user'), JSON.stringify({ version: 1, state: { token: 'new', sessionId: 'other' } }));
+    useTabsStore.getState().addTab({ title: '旧页面', path: '/home/index?id=1', closable: true, icon: '' });
+    expect(http.syncSession()).toBe(false);
+    expect(localStorage.getItem(globalKey)).toBe(preferences);
+    expect(localStorage.getItem(key)).toBe(newTabs);
+    expect(useTabsStore.getState().tabsList).toEqual([]);
+  });
+
+  it('ignores a logout that completes after another page signs in', () => {
+    const key = getStorageKey('user');
+    const next = JSON.stringify({ version: 1, state: { token: 'new', refreshToken: 'new-refresh', sessionId: 'new' } });
+    localStorage.setItem(key, next);
+    expect(clearAuthSession()).toBe(false);
+    expect(localStorage.getItem(key)).toBe(next);
+  });
+
+  it('discards a client error read from a download after a remote login', async () => {
+    const blob = new Blob([], { type: 'application/json' });
+    vi.spyOn(blob, 'text').mockImplementation(async () => {
+      localStorage.setItem(getStorageKey('user'), JSON.stringify({ version: 1, state: { sessionId: 'other', token: 'next' } }));
+      return '{"msg":"上个会话的提示"}';
+    });
+    http.service.defaults.adapter = async config => {
+      throw new AxiosError('Bad request', undefined, config, undefined, { ...makeResponse(config, blob), status: 400 });
+    };
+    await expect(http.download('/export')).rejects.toSatisfy(axios.isCancel);
+    expect(mockMessageError).not.toHaveBeenCalled();
+  });
+
+  it.each(['success', 'failure'])('discards a late local refresh %s after another page renews this session', async result => {
+    useUserStore.getState().setTokens('old-token', 'refresh');
+    const key = getStorageKey('user');
+    const stored = JSON.parse(localStorage.getItem(key)!);
+    const next = JSON.stringify({ ...stored, state: { ...stored.state, token: 'remote', refreshToken: 'rotated' } });
+    http.service.defaults.adapter = async config => {
+      const auth = config.headers.get('Authorization');
+      if (auth === 'Bearer old-token') throw make401(config);
+      return makeOk(config, auth);
+    };
+    http.refreshService.defaults.adapter = async config => {
+      localStorage.setItem(key, next);
+      if (result === 'failure') throw make401(config);
+      return makeOk(config, { accessToken: 'late' });
+    };
+    await expect(http.get('/protected')).resolves.toMatchObject({ data: 'Bearer remote' });
+    expect(localStorage.getItem(key)).toBe(next);
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(mockMessageError).not.toHaveBeenCalled();
+  });
+
+  it('uses the credentials renewed by the previous lock owner without submitting the same refresh token', async () => {
+    const key = getStorageKey('user');
+    const lock = vi.fn(async (_name: string, _options: LockOptions, run: () => Promise<void>) => {
+      const saved = JSON.parse(localStorage.getItem(key)!);
+      saved.state.token = 'from-other-tab';
+      saved.state.refreshToken = 'rotated';
+      localStorage.setItem(key, JSON.stringify(saved));
+      await run();
+    });
+    vi.stubGlobal('navigator', { locks: { request: lock } });
+    const refresh = vi.fn(async (config: InternalAxiosRequestConfig) => makeOk(config, { accessToken: 'unexpected' }));
+    http.refreshService.defaults.adapter = refresh;
+    http.service.defaults.adapter = async config => {
+      const auth = config.headers.get('Authorization');
+      if (auth === 'Bearer old-token') throw make401(config);
+      return makeOk(config, auth);
+    };
+    try {
+      await expect(http.get('/protected')).resolves.toMatchObject({ data: 'Bearer from-other-tab' });
+      expect(lock).toHaveBeenCalledOnce();
+      expect(refresh).not.toHaveBeenCalled();
+      expect(useUserStore.getState().refreshToken).toBe('rotated');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it.each([{ code: 200 }, { code: '200' }, { code: ' 200 ' }, { code: null }, { id: 1 }])(

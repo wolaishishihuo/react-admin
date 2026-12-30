@@ -34,14 +34,16 @@ vi.mock('@/routers/helper/initPermissions', () => ({
 
 vi.mock('@/views/login/index', () => ({ default: () => <div>login-page</div> }));
 
-import { clearAuthSession } from '@/apis/http';
+import http, { clearAuthSession } from '@/apis/http';
 import { createQueryClient } from '@/apis/query';
+import { getStorageKey } from '@/config/storage';
 import RouterProvider from '@/routers';
+import { initPermissions } from '@/routers/helper/initPermissions';
 import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
 
-function renderRouter() {
+function renderRouter(client = createQueryClient()) {
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <AppProvider>
         <RouterProvider />
       </AppProvider>
@@ -53,7 +55,7 @@ describe('RouterProvider router lifecycle', () => {
   beforeEach(() => {
     disposeSpies.length = 0;
     window.history.replaceState(null, '', '#/home/index');
-    useUserStore.setState({ token: '', refreshToken: '' });
+    useUserStore.setState({ token: '', refreshToken: '', sessionId: '' });
     useAuthStore.setState({ authMenuList: [], flatMenuList: [], showMenuList: [], authButtons: [] });
     useTabsStore.setState({ tabsList: [] });
   });
@@ -92,6 +94,65 @@ describe('RouterProvider router lifecycle', () => {
     expect(await screen.findByText('login-page')).toBeInTheDocument();
     expect(window.location.hash).toBe('#/login');
     expect(window.history.state?.usr?.from).toBe(reason === 'expired' ? from : undefined);
+  });
+
+  it('keeps the current workspace when another page renews and ignores delayed storage events', async () => {
+    const client = createQueryClient();
+    client.setQueryData(['private'], 'current');
+    useUserStore.getState().setTokens('first', 'refresh');
+    useAuthStore.getState().setAuthMenuList([{ path: '/home/index', element: '/home/index' }]);
+    renderRouter(client);
+    const page = await screen.findByText('home-page');
+    const signal = http.sessionSignal;
+    const key = getStorageKey('user');
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    saved.state.token = 'renewed';
+    saved.state.refreshToken = 'renewed-refresh';
+    localStorage.setItem(key, JSON.stringify(saved));
+    act(() => window.dispatchEvent(new StorageEvent('storage', { key: 'other-project:user' })));
+    expect(useUserStore.getState().token).toBe('first');
+    act(() => window.dispatchEvent(new StorageEvent('storage', { key, newValue: null })));
+    expect(useUserStore.getState()).toMatchObject({ token: 'renewed', refreshToken: 'renewed-refresh' });
+    expect(signal.aborted).toBe(false);
+    expect(screen.getByText('home-page')).toBe(page);
+    expect(client.getQueryData(['private'])).toBe('current');
+    expect(initPermissions).not.toHaveBeenCalled();
+  });
+
+  it('drops the old workspace on remote login even if the token is reused', async () => {
+    const client = createQueryClient();
+    client.setQueryData(['private'], 'previous');
+    useUserStore.getState().setTokens('same-token', 'refresh');
+    useAuthStore.getState().setAuthMenuList([{ path: '/home/index', element: '/home/index' }]);
+    useAuthStore.getState().setAuthButtons(['previous']);
+    renderRouter(client);
+    expect(await screen.findByText('home-page')).toBeInTheDocument();
+    const previous = http.sessionSignal;
+    const key = getStorageKey('user');
+    const next = JSON.stringify({ version: 1, state: { token: 'same-token', refreshToken: 'refresh', sessionId: 'other' } });
+    localStorage.setItem(key, next);
+    act(() => window.dispatchEvent(new StorageEvent('storage', { key, newValue: next })));
+    expect(previous.aborted).toBe(true);
+    expect(screen.queryByText('home-page')).toBeNull();
+    expect(useAuthStore.getState().authButtons).toEqual([]);
+    expect(client.getQueryData(['private'])).toBeUndefined();
+    expect(initPermissions).toHaveBeenCalledWith('same-token');
+    expect(localStorage.getItem(key)).toBe(next);
+  });
+
+  it.each(['storage', 'pageshow'])('handles a remote logout on %s without writing the session back', async event => {
+    useUserStore.getState().setTokens('valid', 'refresh');
+    useAuthStore.getState().setAuthMenuList([{ path: '/home/index', element: '/home/index' }]);
+    renderRouter();
+    expect(await screen.findByText('home-page')).toBeInTheDocument();
+    useTabsStore.getState().setTabsList([{ path: '/home/index', title: '首页', icon: '', closable: false }]);
+    const key = getStorageKey('user');
+    localStorage.removeItem(key);
+    act(() => window.dispatchEvent(event === 'storage' ? new StorageEvent(event, { key }) : new Event(event)));
+    expect(await screen.findByText('login-page')).toBeInTheDocument();
+    expect(useAuthStore.getState().flatMenuList).toEqual([]);
+    expect(useTabsStore.getState().tabsList).toEqual([]);
+    expect(localStorage.getItem(key)).toBeNull();
   });
 
   it('stops rendering a revoked route after refreshing permissions in the same session', async () => {

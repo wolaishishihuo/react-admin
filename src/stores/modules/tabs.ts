@@ -1,11 +1,14 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 
 import { getStorageKey } from '@/config/storage';
 import { TabsAction, TabsState } from '@/stores/interface';
 
+import { getSessionKey, readStoredUser, useUserStore } from './user';
+
 type TabsStoreState = TabsState & TabsAction;
+const storage = createJSONStorage<TabsState>(() => localStorage);
 
 export const useTabsStore = create<TabsStoreState>()(
   immer(
@@ -63,6 +66,16 @@ export const useTabsStore = create<TabsStoreState>()(
       {
         name: getStorageKey('tabs'),
         version: 3,
+        storage: storage && {
+          ...storage,
+          setItem(name, value) {
+            // 换号通知到达前，旧页面的导航不能覆盖另一账号的页签。
+            const stored = readStoredUser();
+            if (stored && getSessionKey(stored) !== getSessionKey(useUserStore.getState())) return;
+            return storage.setItem(name, value);
+          }
+        },
+        merge: (saved, current) => ({ ...current, tabsList: (saved as TabsState | undefined)?.tabsList ?? [] }),
         migrate: (persisted, version) => {
           if (version !== 2) return { tabsList: [] };
           const { tabsList } = persisted as TabsState;

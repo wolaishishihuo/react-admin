@@ -24,7 +24,7 @@ export function initPermissions(token: string): Promise<boolean> {
 async function loadPermissions(token: string, signal: AbortSignal) {
   try {
     const [currentUser, menuList] = await Promise.all([fetchGetCurrentUser(), fetchGetAuthMenuList()]);
-    if (signal.aborted || useUserStore.getState().token !== token) return false;
+    if (signal.aborted || !http.syncSession() || useUserStore.getState().token !== token) return false;
 
     if (!menuList.length) {
       notification.warning({

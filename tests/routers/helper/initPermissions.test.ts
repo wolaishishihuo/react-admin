@@ -21,6 +21,7 @@ vi.mock('@/hooks/useMessage', () => ({
 }));
 
 import { clearAuthSession } from '@/apis/http';
+import { getStorageKey } from '@/config/storage';
 import { initPermissions } from '@/routers/helper/initPermissions';
 import { useAuthStore, useTabsStore, useUserStore } from '@/stores';
 
@@ -101,6 +102,25 @@ describe('initPermissions', () => {
     await expect(Promise.all([previous, current])).resolves.toEqual([false, true]);
     expect(useUserStore.getState().userInfo.name).toBe('current');
     expect(useAuthStore.getState().authButtons).toEqual([]);
+  });
+
+  it('does not write the old user or permissions over a remote login before its storage event', async () => {
+    const oldUser = deferred<{ name: string; buttons: string[] }>();
+    mockGetCurrentUser.mockReturnValueOnce(oldUser.promise);
+    mockGetAuthMenuList.mockResolvedValue([{ path: '/previous', element: '/home/index' }]);
+    useUserStore.getState().setTokens('shared-token', 'refresh');
+    const previous = initPermissions('shared-token');
+    const key = getStorageKey('user');
+    const next = JSON.stringify({
+      version: 1,
+      state: { sessionId: 'new-login', token: 'shared-token', refreshToken: 'refresh', userInfo: { name: 'Bob' } }
+    });
+    localStorage.setItem(key, next);
+    oldUser.resolve({ name: 'Alice', buttons: ['previous'] });
+    await expect(previous).resolves.toBe(false);
+    expect(useAuthStore.getState()).toMatchObject({ authButtons: [], authMenuList: [] });
+    expect(useUserStore.getState().userInfo.name).toBe('Bob');
+    expect(localStorage.getItem(key)).toBe(next);
   });
 
   it('discards stale permission responses when account switches mid-flight', async () => {
