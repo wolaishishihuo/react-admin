@@ -56,17 +56,13 @@ function hasBusinessError(code: unknown) {
 }
 
 /** 只读取 JSON 错误信息，正常下载仍返回原始 Blob。 */
-async function readJsonBlob(blob: Blob, signal?: AxiosRequestConfig['signal']) {
+async function readJsonBlob(blob: Blob): Promise<unknown> {
   if (!blob.type.toLowerCase().includes('application/json')) return;
-  let payload: unknown;
   try {
-    payload = JSON.parse(await blob.text());
+    return JSON.parse(await blob.text());
   } catch {
     // 文件内容可能不是合法 JSON，按原文件处理。
   }
-  // Axios 完成响应后，读取文件期间仍可能取消请求或切换账号。
-  if (signal?.aborted) throw new axios.CanceledError();
-  return payload;
 }
 
 function getResponseMessage(payload: unknown) {
@@ -77,9 +73,9 @@ function getResponseMessage(payload: unknown) {
 
 /** 仅 4xx 展示后端提示，避免 5xx 暴露内部堆栈。 */
 async function extractClientErrorMessage(response: AxiosResponse<unknown>) {
-  const { status, data, config } = response;
+  const { status, data } = response;
   if (status < 400 || status >= 500) return;
-  const payload = data instanceof Blob ? await readJsonBlob(data, config.signal) : data;
+  const payload = data instanceof Blob ? await readJsonBlob(data) : data;
   return getResponseMessage(payload);
 }
 
@@ -137,7 +133,7 @@ class RequestHttp {
       async (response: AxiosResponse) => {
         const { config: reqConfig, data } = response;
         if (reqConfig.loading) tryHideFullScreenLoading();
-        const payload = data instanceof Blob ? await readJsonBlob(data, reqConfig.signal) : data;
+        const payload = data instanceof Blob ? await readJsonBlob(data) : data;
         this.assertCurrentSession(reqConfig.signal);
         if (hasBusinessError(payload?.code)) {
           const msg = getResponseMessage(payload) || '请求失败';
