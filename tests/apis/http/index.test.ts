@@ -382,6 +382,21 @@ describe('RequestHttp 401 & cancellation lifecycle', () => {
     expect(mockMessageError).not.toHaveBeenCalled();
   });
 
+  it('can log out even when storage is full and only removals are allowed', () => {
+    useGlobalStore.getState().setGlobalState('maximize', true);
+    useGlobalStore.getState().setGlobalState('themeDrawerVisible', true);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage full', 'QuotaExceededError');
+    });
+    expect(clearAuthSession()).toBe(true);
+    expect(http.syncSession()).toBe(true);
+    expect(useUserStore.getState().token).toBe('');
+    expect(useGlobalStore.getState()).toMatchObject({ maximize: false, themeDrawerVisible: false });
+    expect(useTabsStore.getState().tabsList).toEqual([]);
+    expect(localStorage.getItem(getStorageKey('user'))).toBeNull();
+    expect(navigateSpy).toHaveBeenCalledOnce();
+  });
+
   it('does not send an old action or clear another login before the storage event arrives', async () => {
     const key = getStorageKey('user');
     const next = JSON.stringify({ version: 1, state: { token: 'new', refreshToken: 'new-refresh', sessionId: 'new' } });

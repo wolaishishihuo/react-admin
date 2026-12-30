@@ -62,6 +62,13 @@ export const useGlobalStore = create<GlobalStoreState>()(
       {
         name: getStorageKey('global'),
         version: 1,
+        // 切换会话时只恢复已保存的偏好，避免把旧页面里的主题写回另一页。
+        merge: (saved, current) => ({
+          ...current,
+          ...(saved as Partial<GlobalState>),
+          themeDrawerVisible: false,
+          maximize: false
+        }),
         partialize: state => {
           const { themeDrawerVisible: _drawer, maximize: _maximize, ...persisted } = state;
           return persisted;

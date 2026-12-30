@@ -72,6 +72,7 @@ export const useTabsStore = create<TabsStoreState>()(
             // 换号通知到达前，旧页面的导航不能覆盖另一账号的页签。
             const stored = readStoredUser();
             if (stored && getSessionKey(stored) !== getSessionKey(useUserStore.getState())) return;
+            if (!value.state.tabsList.length) return storage.removeItem(name);
             return storage.setItem(name, value);
           }
         },

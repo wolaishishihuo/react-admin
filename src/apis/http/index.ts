@@ -299,9 +299,10 @@ function resetWorkspace() {
   const auth = useAuthStore.getState();
   auth.setAuthMenuList([]);
   auth.setAuthButtons([]);
-  if (useGlobalStore.getState().maximize) {
-    void useGlobalStore.persist?.rehydrate();
-    useGlobalStore.getState().setGlobalState('maximize', false);
+  const { maximize, themeDrawerVisible } = useGlobalStore.getState();
+  if (maximize || themeDrawerVisible) {
+    if (useGlobalStore.persist) void useGlobalStore.persist.rehydrate();
+    else useGlobalStore.setState({ maximize: false, themeDrawerVisible: false });
   }
 }
 

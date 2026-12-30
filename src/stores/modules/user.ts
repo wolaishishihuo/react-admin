@@ -1,10 +1,11 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { getStorageKey } from '@/config/storage';
 import type { UserAction, UserState } from '@/stores/interface';
 
 const userKey = getStorageKey('user');
+const storage = createJSONStorage<UserState>(() => localStorage);
 const emptyUser: UserState = { sessionId: '', token: '', refreshToken: '', userInfo: { name: '' } };
 
 /** 旧版存储没有登录标识，凭证变化时保守地隔离工作区。 */
@@ -14,6 +15,7 @@ export function getSessionKey(user: UserState) {
 
 /** storage 事件可能晚于异步请求完成，写回凭证前以当前存储为准。 */
 export function readStoredUser() {
+  if (!storage) return;
   try {
     const raw = localStorage.getItem(userKey);
     if (!raw) return emptyUser;
@@ -38,6 +40,11 @@ export const useUserStore = create<UserState & UserAction>()(
     {
       name: userKey,
       version: 1,
+      storage: storage && {
+        ...storage,
+        // 退出直接删除凭证，避免存储已满时写空对象失败，旧登录被重新恢复。
+        setItem: (name, value) => (value.state.token ? storage.setItem(name, value) : storage.removeItem(name))
+      },
       // 另一页删除存储时，rehydrate 也要清空本页内存，且不回写。
       merge: (saved, current) => ({ ...current, ...emptyUser, ...(saved as Partial<UserState>) })
     }
