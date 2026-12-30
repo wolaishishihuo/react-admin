@@ -70,6 +70,22 @@ it('keeps the desktop preference across resizing and temporary narrow-screen ove
   expect(sidebar()).toHaveClass('ant-layout-sider-collapsed');
 });
 
+it('does not overwrite another window’s saved sidebar preference when opening the drawer or maximizing', () => {
+  const { toggle } = renderLayout(1024);
+  const key = useGlobalStore.persist.getOptions().name!;
+  const saved = JSON.stringify({ version: 1, state: { isCollapse: true } });
+  localStorage.setItem(key, saved);
+  const { setGlobalState } = useGlobalStore.getState();
+  act(() => setGlobalState('themeDrawerVisible', true));
+  toggle();
+  act(() => {
+    setGlobalState('themeDrawerVisible', false);
+    setGlobalState('maximize', true);
+    setGlobalState('maximize', false);
+  });
+  expect(localStorage.getItem(key)).toBe(saved);
+});
+
 it('respects a saved desktop preference and auto-collapses only when crossing below 1200px', () => {
   const { sidebar, toggle, resize } = renderLayout(1200, true);
   expect(sidebar()).toHaveClass('ant-layout-sider-collapsed');

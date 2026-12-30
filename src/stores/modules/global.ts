@@ -9,9 +9,9 @@ import { GlobalAction, GlobalState } from '@/stores/interface';
 type GlobalStoreState = GlobalState & GlobalAction;
 
 export const useGlobalStore = create<GlobalStoreState>()(
-  immer(
+  immer<GlobalStoreState, [], [['zustand/persist', Partial<GlobalState>]]>((set, get, api) =>
     persist(
-      set => ({
+      (save): GlobalStoreState => ({
         // layout mode (vertical | classic | transverse | columns)
         layout: 'vertical',
         // antd component size ("small" | "middle" | "large")
@@ -54,10 +54,11 @@ export const useGlobalStore = create<GlobalStoreState>()(
         footer: true,
         // theme box display status
         themeDrawerVisible: false,
-        setGlobalState: (key, value) =>
-          set((state: GlobalState) => {
-            state[key] = value;
-          })
+        setGlobalState: (key, value) => {
+          // 窗口临时状态不能把旧偏好写回其他窗口。
+          const update = key === 'maximize' || key === 'themeDrawerVisible' ? set : save;
+          update({ [key]: value });
+        }
       }),
       {
         name: getStorageKey('global'),
@@ -74,6 +75,6 @@ export const useGlobalStore = create<GlobalStoreState>()(
           return persisted;
         }
       }
-    )
+    )(set, get, api)
   )
 );
