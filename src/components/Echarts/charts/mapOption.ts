@@ -4,7 +4,7 @@ import type { MapDatum, MapScatterDatum } from './types';
 
 interface MapOptionInput {
   data: MapDatum[];
-  selectedRegion: string;
+  selectedRegion?: string;
   showLabels: boolean;
   showScatter: boolean;
   scatterData?: MapScatterDatum[];
@@ -12,6 +12,7 @@ interface MapOptionInput {
 
 export function buildMapOption(theme: ChartTheme, input: MapOptionInput): ECOption {
   const { data, selectedRegion, showLabels, showScatter, scatterData = [] } = input;
+  const selectedIndex = selectedRegion ? data.findIndex(item => item.name === selectedRegion) : -1;
   const emphasis = {
     label: { show: showLabels, color: MAP_COLORS.white, fontSize: 12 },
     itemStyle: { areaColor: MAP_COLORS.hover, borderColor: MAP_COLORS.white, borderWidth: 3 }
@@ -47,6 +48,8 @@ export function buildMapOption(theme: ChartTheme, input: MapOptionInput): ECOpti
     series: [
       {
         type: 'map',
+        // ECharts 合并同一系列会保留旧选区。只在受控地区或其索引变化时替换地图系列。
+        id: selectedRegion === undefined ? undefined : `map-${selectedIndex}-${selectedRegion}`,
         map: 'china',
         aspectScale: 0.75,
         zoom: 1,
@@ -75,7 +78,8 @@ export function buildMapOption(theme: ChartTheme, input: MapOptionInput): ECOpti
           label: { show: showLabels, color: MAP_COLORS.white, fontWeight: 'bold' },
           itemStyle: { areaColor: MAP_COLORS.selected, borderColor: MAP_COLORS.white, borderWidth: 2 }
         },
-        data: data.map(region => ({ ...region, selected: selectedRegion ? region.name === selectedRegion : region.selected }))
+        data:
+          selectedRegion === undefined ? data : data.map((region, index) => ({ ...region, selected: index === selectedIndex }))
       },
       ...(showScatter && scatterData.length
         ? [
